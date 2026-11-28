@@ -56,7 +56,7 @@ def _drive(name, commit, branch, miles, engaged, nip, override, start):
         engaged_time_s=engaged,
         not_in_park_time_s=nip,
         override_time_s=override,
-        total_drive_time_s=nip,
+        total_drive_time_s=3600.0,
     )
 
 
@@ -382,7 +382,7 @@ def test_rendered_columns_blank_the_side_missing_a_group() -> None:
                     engaged_time_s=10.0,
                     not_in_park_time_s=20.0,
                     override_time_s=1.0,
-                    total_drive_time_s=20.0,
+                    total_drive_time_s=3600.0,
                 )
             )
         return rows

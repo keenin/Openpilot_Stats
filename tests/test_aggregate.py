@@ -71,9 +71,9 @@ def test_sort_by_last_qualifying_drive_not_engage_pct() -> None:
 
 def test_date_range_totals_and_branch_from_last_drive() -> None:
     group = [
-        drive_row(route_name="1", git_commit="eeee", start_time_utc_ms=1000, length_miles=2, engaged_time_s=10, total_drive_time_s=100, git_branch="old"),
-        drive_row(route_name="2", git_commit="eeee", start_time_utc_ms=3000, length_miles=4, engaged_time_s=30, total_drive_time_s=100, git_branch="old"),
-        drive_row(route_name="3", git_commit="eeee", start_time_utc_ms=5000, length_miles=3, engaged_time_s=20, total_drive_time_s=100, git_branch="renamed-nightly"),
+        drive_row(route_name="1", git_commit="eeee", start_time_utc_ms=1000, length_miles=2, engaged_time_s=10, not_in_park_time_s=100, total_drive_time_s=3600, git_branch="old"),
+        drive_row(route_name="2", git_commit="eeee", start_time_utc_ms=3000, length_miles=4, engaged_time_s=30, not_in_park_time_s=100, total_drive_time_s=3600, git_branch="old"),
+        drive_row(route_name="3", git_commit="eeee", start_time_utc_ms=5000, length_miles=3, engaged_time_s=20, not_in_park_time_s=100, total_drive_time_s=3600, git_branch="renamed-nightly"),
     ]
     row = aggregate_commits(group)[0]
     assert row.first_drive_ms == 1000

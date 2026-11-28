@@ -16,8 +16,9 @@ from op_usage.aggregate import (
     aggregate_commits,
     is_master_branch,
 )
-from op_usage.cache import DriveRow
-from op_usage.commute import partition_drives
+from op_usage.cache import DriveRow, RouteEndpoints
+from op_usage.commute import partition_by_places, partition_drives
+from op_usage.places import Places
 from op_usage.weights import github_owner_repo
 
 
@@ -61,13 +62,16 @@ def render_drives(
     weights_lookup: WeightsLookup | None = None,
     min_miles: float = MIN_MILES,
     min_drives: int = MIN_DRIVES_PER_COMMIT,
+    places: Places | None = None,
+    endpoints_by_route: dict[str, RouteEndpoints] | None = None,
 ) -> str:
     """Group drives and render HTML.
 
-    ``commute_route_ids is None`` (file missing) is one table. A set,
-    including an empty one, splits commute vs non-commute and runs the
-    same grouping rules on each subset. Combined is the unsplit groups:
-    every drive the single table would have shown.
+    ``places`` uses GPS, with the route-id list only for drives that have
+    no fix. ``commute_route_ids is None`` and no places file is one table.
+    A route-id set, including an empty one, splits commute vs non-commute.
+    Combined is the unsplit groups: every drive the single table would
+    have shown. Coordinates are not written into the page.
     """
     grouped = {
         "min_miles": min_miles,
@@ -75,9 +79,18 @@ def render_drives(
         "weights_lookup": weights_lookup,
     }
     commits = aggregate_commits(drives, **grouped)
-    if commute_route_ids is None:
-        return render_site(commits, generated_at=generated_at, display_tz=display_tz)
-    commute_drives, other_drives = partition_drives(drives, commute_route_ids)
+    if places is None:
+        if commute_route_ids is None:
+            return render_site(commits, generated_at=generated_at, display_tz=display_tz)
+        commute_drives, other_drives = partition_drives(drives, commute_route_ids)
+    else:
+        ids = set() if commute_route_ids is None else commute_route_ids
+        commute_drives, other_drives = partition_by_places(
+            drives,
+            places,
+            endpoints_by_route or {},
+            ids,
+        )
     return render_site(
         commits,
         generated_at=generated_at,

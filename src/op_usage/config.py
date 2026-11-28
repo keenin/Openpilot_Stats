@@ -11,6 +11,8 @@ DEFAULT_QLOG_DIR = "~/.cache/op-usage/qlogs"
 DEFAULT_SITE = "./site"
 # Route ids only. Never coordinates. Stays outside the repo.
 DEFAULT_COMMUTE_ROUTES = "~/.config/op-usage/commute_routes.txt"
+# Home/work centers. Stays outside the repo. Never commit this file.
+DEFAULT_PLACES = "~/.config/op-usage/places.json"
 
 
 def _expand(path: str) -> Path:
@@ -70,6 +72,8 @@ class Settings:
     # None skips the commute split (tests). load_settings always sets a path;
     # a missing file there still renders one table.
     commute_routes_path: Path | None = None
+    # None skips the places file (tests). load_settings always sets a path.
+    places_path: Path | None = None
 
     @property
     def has_auth(self) -> bool:
@@ -90,6 +94,10 @@ def default_qlog_dir() -> Path:
 
 def default_commute_routes_path() -> Path:
     return _expand(DEFAULT_COMMUTE_ROUTES)
+
+
+def default_places_path() -> Path:
+    return _expand(DEFAULT_PLACES)
 
 
 def is_live_cache_path(path: Path) -> bool:
@@ -149,6 +157,7 @@ def load_settings() -> Settings:
         request_timeout_s=float(os.environ.get("REQUEST_TIMEOUT_S", "60")),
         parse_jobs=parse_jobs_from_env(),
         commute_routes_path=_commute_routes_path_from_env(),
+        places_path=_places_path_from_env(),
     )
 
 
@@ -157,3 +166,10 @@ def _commute_routes_path_from_env() -> Path:
     if raw:
         return _expand(raw)
     return default_commute_routes_path()
+
+
+def _places_path_from_env() -> Path:
+    raw = (os.environ.get("OP_USAGE_PLACES") or "").strip()
+    if raw:
+        return _expand(raw)
+    return default_places_path()

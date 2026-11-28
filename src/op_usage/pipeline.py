@@ -19,6 +19,8 @@ from op_usage.cache import SCHEMA_VERSION, Cache, DriveRow
 from op_usage.comma_api import CommaClient, RouteMeta, iter_time_chunks, normalize_routes
 from op_usage.commute import load_commute_route_ids
 from op_usage.config import Settings, is_live_cache_path, is_live_site_dir
+from op_usage.gps import fill_gps_cache
+from op_usage.places import places_from_path
 from op_usage.qlog import EngagedResult, extract_engaged_time_from_qlogs, load_event_module
 from op_usage.qlog_store import list_local_segments, load_route_qlogs, missing_segments, split_route_name
 from op_usage.site import render_drives, write_site
@@ -71,15 +73,20 @@ class _ParseOutcome:
 def generate_from_cache(settings: Settings, cache: Cache) -> Path:
     drives = list(cache.iter_drives())
     route_ids = _commute_route_ids(settings)
+    places = places_from_path(settings.places_path)
     html = render_drives(
         drives,
         generated_at=datetime.now(timezone.utc),
         display_tz=settings.display_tz,
         commute_route_ids=route_ids,
         weights_lookup=make_weights_lookup(cache),
+        places=places,
+        endpoints_by_route=cache.endpoint_map() if places is not None else None,
     )
     path = write_site(settings.site_dir, html)
-    if route_ids is None:
+    if places is not None:
+        log.info("wrote %s (gps commute)", path)
+    elif route_ids is None:
         log.info("wrote %s (one table)", path)
     else:
         log.info("wrote %s (commute split, %d route ids)", path, len(route_ids))
@@ -98,7 +105,7 @@ def _commute_route_ids(settings: Settings) -> set[str] | None:
         return None
     route_ids = load_commute_route_ids(path)
     if route_ids is None:
-        log.info("commute route file missing (%s); one table", path)
+        log.info("commute route file missing (%s)", path)
     else:
         log.info("commute route file %s (%d ids)", path, len(route_ids))
     return route_ids
@@ -293,6 +300,17 @@ def run_pipeline(
                 1 for name in listed_names if name not in need_parse
             )
             _parse_local_qlogs(cache, settings, need_parse, event_mod, stats)
+            # Endpoints for routes this run is already parsing. Older routes
+            # stay on the route-id list until `backfill-gps`. A cached row
+            # is not read again.
+            fill_gps_cache(
+                cache,
+                settings.qlog_dir,
+                route_names=need_parse,
+                event_mod=event_mod,
+                openpilot_path=settings.openpilot_path,
+                cereal_path=settings.cereal_path,
+            )
 
         cache.mark_run()
         cache.commit()
