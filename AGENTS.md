@@ -11,3 +11,21 @@ Every change, however small, bumps that visible version:
 - **MAJOR** for big overhauls or breaking data changes, resetting MINOR and PATCH to 0.
 
 Leave the package version, parser version, and schema version alone unless that change is specifically about them.
+
+## Deploy
+
+`scripts/nightly.sh` ends by running `scripts/deploy.sh`. That script is the only deploy path. It pushes `index.html` to the orphan branch `site`.
+
+Server layout:
+
+- Deploy key: `~/.ssh/opstats_deploy` (override `OP_USAGE_DEPLOY_KEY`). GitHub deploy key, write access to this repo only, mode 600, no passphrase.
+- Remote: `git@github.com:keenin/Openpilot_Stats.git` (override `OP_USAGE_SITE_REMOTE`), via `GIT_SSH_COMMAND='ssh -i KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new'`.
+- Checkout of `site` only, outside this clone: `~/.cache/op-usage/site-repo` (override `OP_USAGE_SITE_REPO_DIR`). Fetch and hard-reset to `origin/site` before each deploy.
+- The branch contains only `index.html`. The script deletes anything else and refuses to commit if the staged tree is not exactly that file. Push is `git push origin site`, never a force push.
+- Author: `op-stats bot <keenin@users.noreply.github.com>` (`OP_USAGE_GIT_NAME` / `OP_USAGE_GIT_EMAIL`). Message: `Site update` plus a UTC timestamp `YYYY-MM-DDTHH:MM:SSZ`. No commit when the page is unchanged.
+
+Cloudflare Pages is Git-connected to branch `site`, with no build command and output directory `/`.
+
+Cron example (`cron/op-usage.cron.example`): `15 4 * * *` in `America/Los_Angeles`, via `CRON_TZ` or the system timezone.
+
+Smoke test: `tests/deploy_smoke.sh` (local bare repo as the remote).

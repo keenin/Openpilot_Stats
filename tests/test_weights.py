@@ -165,7 +165,6 @@ def test_generate_merges_master_via_lookup(tmp_path, monkeypatch) -> None:
         backfill_start="2026-09-01",
         openpilot_path=None,
         cereal_path=None,
-        cf_pages_project="op-usage",
         chunk_days=30,
         recheck_hours=24,
         files_min_interval_s=13,

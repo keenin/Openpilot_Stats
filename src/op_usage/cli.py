@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     sub.add_parser("generate", parents=[shared], help="Rebuild index.html from the local cache only.")
-    dep = sub.add_parser("deploy", parents=[shared], help="wrangler pages deploy ./site")
+    dep = sub.add_parser("deploy", parents=[shared], help="git push site/index.html to branch site")
     dep.add_argument("--dry-run", action="store_true")
 
     args = parser.parse_args(raw)
@@ -216,12 +216,13 @@ def _deploy(settings, dry_run: bool) -> int:
     if not index.is_file():
         print(f"missing {index} — run: python -m op_usage generate (or demo)", file=sys.stderr)
         return 1
-    project = os.environ.get("CF_PAGES_PROJECT", settings.cf_pages_project)
-    cmd = ["npx", "--yes", "wrangler", "pages", "deploy", str(site), "--project-name", project]
-    print(" ".join(cmd))
+    script = Path(__file__).resolve().parents[2] / "scripts" / "deploy.sh"
     if dry_run:
+        print(f"git push branch site via {script} (SITE_DIR={site})")
         return 0
-    return subprocess.call(cmd)
+    env = os.environ.copy()
+    env["SITE_DIR"] = str(site)
+    return subprocess.call([str(script)], env=env)
 
 
 if __name__ == "__main__":

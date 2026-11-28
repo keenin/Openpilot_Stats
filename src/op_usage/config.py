@@ -62,7 +62,6 @@ class Settings:
     backfill_start: str
     openpilot_path: Path | None
     cereal_path: Path | None
-    cf_pages_project: str
     chunk_days: int
     recheck_hours: int
     files_min_interval_s: float
@@ -144,7 +143,6 @@ def load_settings() -> Settings:
         backfill_start=os.environ.get("BACKFILL_START", "2018-01-01"),
         openpilot_path=_expand(op_path) if op_path else None,
         cereal_path=_expand(cereal_path) if cereal_path else None,
-        cf_pages_project=os.environ.get("CF_PAGES_PROJECT", "op-usage"),
         chunk_days=int(os.environ.get("CHUNK_DAYS", "14")),
         recheck_hours=int(os.environ.get("RECHECK_HOURS", "24")),
         files_min_interval_s=float(os.environ.get("FILES_MIN_INTERVAL_S", "13")),

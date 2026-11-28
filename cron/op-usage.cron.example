@@ -1,7 +1,9 @@
-# 03:00 America/Los_Angeles. sudo cp to /etc/cron.d/op-usage; edit user + path.
+# 04:15 America/Los_Angeles. sudo cp to /etc/cron.d/op-usage; edit user + path.
+# CRON_TZ makes this 04:15 Pacific even when the container timezone is UTC.
+# If you drop CRON_TZ, set the system timezone to America/Los_Angeles.
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
 CRON_TZ=America/Los_Angeles
 MAILTO=""
 
-0 3 * * * debianuser /usr/bin/flock -n /tmp/op-usage.lock /home/debianuser/Openpilot_Stats/scripts/nightly.sh >> /var/log/op-usage.log 2>&1
+15 4 * * * debianuser /usr/bin/flock -n /tmp/op-usage.lock /home/debianuser/Openpilot_Stats/scripts/nightly.sh >> /var/log/op-usage.log 2>&1
