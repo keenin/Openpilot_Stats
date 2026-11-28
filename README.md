@@ -10,14 +10,25 @@ The public artifact is a **static `index.html`**. The browser never talks to com
 
 
 ```
-Debian box (cron 03:00 PT)
+Debian box (cron 04:15 PT)
   ├─ JWT + dongle_id from ~/.config/op-usage/credentials.env   # never in git
   ├─ GET comma API route metadata (git_commit, miles, times)
   ├─ sync-qlogs: GET /v1/route/{name}/files → missing qlogs only (rate limit 5/min)
   ├─ parse engaged time from local ~/.cache/op-usage/qlogs (never Comma in this step)
   ├─ SQLite cache (watermark + per-route engaged / not-in-park time)
   ├─ optional commute route ids (~/.config/op-usage/commute_routes.txt)  # ids only, never in git
-  └─ write site/index.html → wrangler pages deploy
+  └─ write site/index.html → git push branch site
+```
+
+Deploy (`scripts/deploy.sh`, last step of `scripts/nightly.sh`) copies `site/index.html` into a separate clone of the orphan branch `site` and pushes that branch. Cloudflare Pages is Git-connected to `site`: no build command, output directory `/`. Custom domain `op-stats.keenin.com`. The branch stays a single `index.html`.
+
+On the Debian server the GitHub deploy key (write access to this repo only) lives at `~/.ssh/opstats_deploy` (`chmod 600`, no passphrase). Override `OP_USAGE_DEPLOY_KEY`. The clone lives at `~/.cache/op-usage/site-repo` (`OP_USAGE_SITE_REPO_DIR`), outside this checkout. Remote default `git@github.com:keenin/Openpilot_Stats.git` (`OP_USAGE_SITE_REMOTE`). Commit author default `op-stats bot <keenin@users.noreply.github.com>` (`OP_USAGE_GIT_NAME`, `OP_USAGE_GIT_EMAIL`).
+
+Cron, 04:15 America/Los_Angeles. Set `CRON_TZ`, or set the system timezone and leave `CRON_TZ` unset. See `cron/op-usage.cron.example`.
+
+```
+CRON_TZ=America/Los_Angeles
+15 4 * * * debianuser /usr/bin/flock -n /tmp/op-usage.lock /home/debianuser/Openpilot_Stats/scripts/nightly.sh >> /var/log/op-usage.log 2>&1
 ```
 
 

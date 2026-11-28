@@ -51,7 +51,6 @@ def _settings(tmp_path: Path, parse_jobs: int = 1) -> Settings:
         backfill_start="2026-09-01",
         openpilot_path=None,
         cereal_path=None,
-        cf_pages_project="op-usage",
         chunk_days=30,
         recheck_hours=24,
         files_min_interval_s=13,

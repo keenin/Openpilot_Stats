@@ -44,4 +44,16 @@ def test_deploy_dry_run(tmp_path, capsys) -> None:
     site.mkdir()
     (site / "index.html").write_text("<html></html>", encoding="utf-8")
     assert main(["deploy", "--dry-run", "--out", str(site)]) == 0
-    assert "wrangler pages deploy" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "scripts/deploy.sh" in out
+    assert "branch site" in out
+    assert "wrangler" not in out
+
+
+def test_deploy_dry_run_missing_index(tmp_path, capsys) -> None:
+    site = tmp_path / "site"
+    site.mkdir()
+    assert main(["deploy", "--dry-run", "--out", str(site)]) == 1
+    err = capsys.readouterr().err
+    assert "missing" in err
+    assert "wrangler" not in err
