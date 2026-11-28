@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="text-scale" content="scale">
   <title>Openpilot Stats</title>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0f1218;
       --card: #171b24;
       --ink: #e7ebf0;
@@ -43,8 +46,7 @@
     }
     .columns table.main th,
     .columns table.main td {
-      padding-left: 0.4rem;
-      padding-right: 0.4rem;
+      padding-inline: 0.4rem;
     }
     .columns .branch {
       word-break: normal;
@@ -63,17 +65,19 @@
       overflow: hidden;
     }
     table.main thead th {
-      text-align: left;
+      text-align: start;
       font-size: 0.75rem;
       letter-spacing: 0.04em;
       text-transform: uppercase;
       color: var(--muted);
       font-weight: 600;
-      padding: 0.65rem 0.8rem;
+      padding-block: 0.65rem;
+      padding-inline: 0.8rem;
       border-bottom: 1px solid var(--line);
     }
     table.main td {
-      padding: 0.6rem 0.8rem;
+      padding-block: 0.6rem;
+      padding-inline: 0.8rem;
       border-bottom: 1px solid var(--line);
       vertical-align: top;
     }
@@ -83,7 +87,10 @@
       font-size: 0.92rem;
     }
     a.hash { color: var(--accent); text-decoration: none; }
-    a.hash:hover { text-decoration: underline; }
+    a.hash:focus-visible { text-decoration: underline; }
+    @media (hover: hover) {
+      a.hash:hover { text-decoration: underline; }
+    }
     .num { font-variant-numeric: tabular-nums; }
     .pct { color: var(--accent); font-weight: 650; }
     button.expand {
@@ -96,9 +103,21 @@
       font: inherit;
       font-variant-numeric: tabular-nums;
     }
-    button.expand:hover, button.expand[aria-expanded="true"] {
+    button.expand:focus-visible,
+    button.expand[aria-expanded="true"] {
       border-color: var(--accent);
       color: var(--accent);
+    }
+    @media (hover: hover) {
+      button.expand:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+    }
+    @media (forced-colors: active) {
+      button.expand[aria-expanded="true"] {
+        outline: 2px solid Highlight;
+      }
     }
     table.nested {
       width: 100%;
@@ -107,7 +126,8 @@
       border-radius: 8px;
     }
     table.nested th, table.nested td {
-      padding: 0.35rem 0.55rem;
+      padding-block: 0.35rem;
+      padding-inline: 0.55rem;
       font-size: 0.88rem;
       border-bottom: 1px solid var(--line);
     }
@@ -126,7 +146,7 @@
       font-size: 0.95rem;
       font-weight: 650;
     }
-    @media (max-width: 720px) {
+    @media (max-width: 45em) {
       .columns {
         display: flex;
         flex-direction: column;
@@ -148,7 +168,7 @@
   <main>
     <div class="columns">
       <p class="section commute">Commute · 564 drives · 3,369.0 mi · 80h 13m engaged · 1h 31m override · 68.1%</p>
-      <p class="section other">Non-commute · 554 drives · 11,600.4 mi · 221h 27m engaged · 2h 01m override · 81.5%</p>
+      <p class="section other">Non-commute · 609 drives · 12,445.1 mi · 238h 28m engaged · 2h 07m override · 81.5%</p>
       <div class="colhead commute">
         <table class="main">
           <colgroup>
@@ -163,14 +183,14 @@
           </colgroup>
       <thead>
         <tr>
-          <th>Branch</th>
-          <th>Commit</th>
-          <th>Date range</th>
-          <th>Drives</th>
-          <th>Miles</th>
-          <th>Engaged time</th>
-          <th title="Connect gray / selfdriveState.overriding while engaged">Override</th>
-          <th title="engaged time / time not in Park">Engage %</th>
+          <th scope="col">Branch</th>
+          <th scope="col">Commit</th>
+          <th scope="col">Date range</th>
+          <th scope="col">Drives</th>
+          <th scope="col">Miles</th>
+          <th scope="col">Engaged time</th>
+          <th scope="col" title="Connect gray / selfdriveState.overriding while engaged">Override</th>
+          <th scope="col" title="engaged time / time not in Park">Engage %</th>
         </tr>
       </thead>
         </table>
@@ -189,14 +209,14 @@
           </colgroup>
       <thead>
         <tr>
-          <th>Branch</th>
-          <th>Commit</th>
-          <th>Date range</th>
-          <th>Drives</th>
-          <th>Miles</th>
-          <th>Engaged time</th>
-          <th title="Connect gray / selfdriveState.overriding while engaged">Override</th>
-          <th title="engaged time / time not in Park">Engage %</th>
+          <th scope="col">Branch</th>
+          <th scope="col">Commit</th>
+          <th scope="col">Date range</th>
+          <th scope="col">Drives</th>
+          <th scope="col">Miles</th>
+          <th scope="col">Engaged time</th>
+          <th scope="col" title="Connect gray / selfdriveState.overriding while engaged">Override</th>
+          <th scope="col" title="engaged time / time not in Park">Engage %</th>
         </tr>
       </thead>
         </table>
@@ -215,29 +235,216 @@
             <col style="width:10%">
           </colgroup>
           
-    <tbody class="commit" data-commit="090d1c825fce78b191c70156ba4fde7fb40de7e9">
+    <tbody class="commit" data-commit="f50b5f1923deb9cd553b91dfac8f52ffa9c3420b">
       <tr>
-        <td class="branch">master</td>
-        <td class="mono"><span class="hash" title="4b20c34e51789b244d4264f47feb11011aa53cbb … 090d1c825fce78b191c70156ba4fde7fb40de7e9">4b20c34…090d1c8</span></td>
-        <td>Nov 5 → Nov 11, 2026</td>
+        <td class="branch">etcw-driving</td>
+        <td class="mono"><span class="hash" title="f50b5f1923deb9cd553b91dfac8f52ffa9c3420b">f50b5f1</span></td>
+        <td>Nov 23 → Nov 28, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="090d1c825fce78b191c70156ba4fde7fb40de7e9">
-            21
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-f50b5f1923deb9cd553b91dfac8f52ffa9c3420b-1795459867000" aria-label="17 Non-commute etcw-driving f50b5f1 drives" data-target="f50b5f1923deb9cd553b91dfac8f52ffa9c3420b">
+            17
           </button>
         </td>
-        <td class="num">222.5</td>
-        <td class="num">4h 26m</td>
-        <td class="num">1m 36s</td>
-        <td class="num pct">74.8%</td>
+        <td class="num">158.4</td>
+        <td class="num">3h 50m</td>
+        <td class="num">1m 57s</td>
+        <td class="num pct">75.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-f50b5f1923deb9cd553b91dfac8f52ffa9c3420b-1795459867000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
-              <tr><td>2026-11-11 22:03</td><td class='num'>6.0</td><td class='num'>52.8%</td></tr>
+              <tr><td>2026-11-28 13:29</td><td class='num'>6.0</td><td class='num'>61.5%</td></tr>
+<tr><td>2026-11-28 13:15</td><td class='num'>2.7</td><td class='num'>64.5%</td></tr>
+<tr><td>2026-11-27 22:04</td><td class='num'>6.0</td><td class='num'>69.4%</td></tr>
+<tr><td>2026-11-27 18:14</td><td class='num'>5.7</td><td class='num'>54.1%</td></tr>
+<tr><td>2026-11-27 17:53</td><td class='num'>6.0</td><td class='num'>63.6%</td></tr>
+<tr><td>2026-11-27 13:15</td><td class='num'>6.0</td><td class='num'>68.1%</td></tr>
+<tr><td>2026-11-26 15:17</td><td class='num'>63.7</td><td class='num'>89.7%</td></tr>
+<tr><td>2026-11-25 19:12</td><td class='num'>1.6</td><td class='num'>36.0%</td></tr>
+<tr><td>2026-11-25 18:47</td><td class='num'>1.5</td><td class='num'>31.4%</td></tr>
+<tr><td>2026-11-25 14:44</td><td class='num'>14.0</td><td class='num'>80.9%</td></tr>
+<tr><td>2026-11-24 22:06</td><td class='num'>6.1</td><td class='num'>80.7%</td></tr>
+<tr><td>2026-11-24 13:05</td><td class='num'>6.0</td><td class='num'>67.5%</td></tr>
+<tr><td>2026-11-23 22:03</td><td class='num'>6.0</td><td class='num'>84.8%</td></tr>
+<tr><td>2026-11-23 18:13</td><td class='num'>4.6</td><td class='num'>79.1%</td></tr>
+<tr><td>2026-11-23 17:53</td><td class='num'>6.0</td><td class='num'>69.5%</td></tr>
+<tr><td>2026-11-23 13:04</td><td class='num'>5.9</td><td class='num'>80.0%</td></tr>
+<tr><td>2026-11-23 10:51</td><td class='num'>10.4</td><td class='num'>77.2%</td></tr>
+            </tbody>
+          </table>
+        </td>
+      </tr>
+    </tbody>
+    
+        </table>
+      </div>
+      <div class="slot commute empty"></div>
+      <div class="slot other">
+        <table class="main">
+          <colgroup>
+            <col style="width:20%">
+            <col style="width:13%">
+            <col style="width:17%">
+            <col style="width:8%">
+            <col style="width:9%">
+            <col style="width:12%">
+            <col style="width:11%">
+            <col style="width:10%">
+          </colgroup>
+          
+    <tbody class="commit" data-commit="be5faaedf153f7f1d1303d2b74f20b1b784605aa">
+      <tr>
+        <td class="branch">ft_driving</td>
+        <td class="mono"><span class="hash" title="be5faaedf153f7f1d1303d2b74f20b1b784605aa">be5faae</span></td>
+        <td>Nov 21 → Nov 22, 2026</td>
+        <td>
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-be5faaedf153f7f1d1303d2b74f20b1b784605aa-1795273287000" aria-label="7 Non-commute ft_driving be5faae drives" data-target="be5faaedf153f7f1d1303d2b74f20b1b784605aa">
+            7
+          </button>
+        </td>
+        <td class="num">343.4</td>
+        <td class="num">5h 46m</td>
+        <td class="num">1m 48s</td>
+        <td class="num pct">91.5%</td>
+      </tr>
+      <tr class="detail" id="drives-other-be5faaedf153f7f1d1303d2b74f20b1b784605aa-1795273287000" hidden>
+        <td colspan="8">
+          <table class="nested">
+            <thead>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>2026-11-22 15:16</td><td class='num'>53.4</td><td class='num'>97.3%</td></tr>
+<tr><td>2026-11-22 14:59</td><td class='num'>14.7</td><td class='num'>93.0%</td></tr>
+<tr><td>2026-11-22 13:13</td><td class='num'>97.1</td><td class='num'>87.8%</td></tr>
+<tr><td>2026-11-21 11:13</td><td class='num'>6.2</td><td class='num'>67.1%</td></tr>
+<tr><td>2026-11-21 10:51</td><td class='num'>5.7</td><td class='num'>88.8%</td></tr>
+<tr><td>2026-11-21 10:07</td><td class='num'>20.8</td><td class='num'>84.0%</td></tr>
+<tr><td>2026-11-21 07:01</td><td class='num'>145.5</td><td class='num'>96.8%</td></tr>
+            </tbody>
+          </table>
+        </td>
+      </tr>
+    </tbody>
+    
+        </table>
+      </div>
+      <div class="slot commute empty"></div>
+      <div class="slot other">
+        <table class="main">
+          <colgroup>
+            <col style="width:20%">
+            <col style="width:13%">
+            <col style="width:17%">
+            <col style="width:8%">
+            <col style="width:9%">
+            <col style="width:12%">
+            <col style="width:11%">
+            <col style="width:10%">
+          </colgroup>
+          
+    <tbody class="commit" data-commit="4bd73298e9a820c64426b973e81675c702a2e650">
+      <tr>
+        <td class="branch">master</td>
+        <td class="mono"><span class="hash" title="b1a662033f5ec5507b61be47322fa30e1504d8d8 … 4bd73298e9a820c64426b973e81675c702a2e650">b1a6620…4bd7329</span></td>
+        <td>Nov 18 → Nov 20, 2026</td>
+        <td>
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-4bd73298e9a820c64426b973e81675c702a2e650-1795035978000" aria-label="12 Non-commute master b1a6620…4bd7329 drives" data-target="4bd73298e9a820c64426b973e81675c702a2e650">
+            12
+          </button>
+        </td>
+        <td class="num">190.9</td>
+        <td class="num">3h 55m</td>
+        <td class="num">1m 04s</td>
+        <td class="num pct">81.6%</td>
+      </tr>
+      <tr class="detail" id="drives-other-4bd73298e9a820c64426b973e81675c702a2e650-1795035978000" hidden>
+        <td colspan="8">
+          <table class="nested">
+            <thead>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>2026-11-20 22:02</td><td class='num'>6.0</td><td class='num'>70.9%</td></tr>
+<tr><td>2026-11-20 18:01</td><td class='num'>10.6</td><td class='num'>83.9%</td></tr>
+<tr><td>2026-11-20 14:13</td><td class='num'>6.0</td><td class='num'>61.9%</td></tr>
+<tr><td>2026-11-19 22:03</td><td class='num'>6.0</td><td class='num'>44.0%</td></tr>
+<tr><td>2026-11-19 18:14</td><td class='num'>5.9</td><td class='num'>76.5%</td></tr>
+<tr><td>2026-11-19 17:59</td><td class='num'>3.9</td><td class='num'>35.7%</td></tr>
+<tr><td>2026-11-19 13:01</td><td class='num'>6.0</td><td class='num'>79.4%</td></tr>
+<tr><td>2026-11-19 09:35</td><td class='num'>62.0</td><td class='num'>91.5%</td></tr>
+<tr><td>2026-11-19 08:02</td><td class='num'>62.1</td><td class='num'>92.9%</td></tr>
+<tr><td>2026-11-18 22:03</td><td class='num'>6.0</td><td class='num'>75.7%</td></tr>
+<tr><td>2026-11-18 17:59</td><td class='num'>10.7</td><td class='num'>79.7%</td></tr>
+<tr><td>2026-11-18 13:06</td><td class='num'>5.6</td><td class='num'>70.6%</td></tr>
+            </tbody>
+          </table>
+        </td>
+      </tr>
+    </tbody>
+    
+        </table>
+      </div>
+      <div class="slot commute empty"></div>
+      <div class="slot other">
+        <table class="main">
+          <colgroup>
+            <col style="width:20%">
+            <col style="width:13%">
+            <col style="width:17%">
+            <col style="width:8%">
+            <col style="width:9%">
+            <col style="width:12%">
+            <col style="width:11%">
+            <col style="width:10%">
+          </colgroup>
+          
+    <tbody class="commit" data-commit="65d0961bf7530f38e03359f4a0c41d0e071549f4">
+      <tr>
+        <td class="branch">master</td>
+        <td class="mono"><span class="hash" title="4b20c34e51789b244d4264f47feb11011aa53cbb … 65d0961bf7530f38e03359f4a0c41d0e071549f4">4b20c34…65d0961</span></td>
+        <td>Nov 5 → Nov 18, 2026</td>
+        <td>
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-65d0961bf7530f38e03359f4a0c41d0e071549f4-1793894090000" aria-label="40 Non-commute master 4b20c34…65d0961 drives" data-target="65d0961bf7530f38e03359f4a0c41d0e071549f4">
+            40
+          </button>
+        </td>
+        <td class="num">374.5</td>
+        <td class="num">7h 54m</td>
+        <td class="num">3m 03s</td>
+        <td class="num pct">74.5%</td>
+      </tr>
+      <tr class="detail" id="drives-other-65d0961bf7530f38e03359f4a0c41d0e071549f4-1793894090000" hidden>
+        <td colspan="8">
+          <table class="nested">
+            <thead>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>2026-11-18 11:12</td><td class='num'>1.5</td><td class='num'>45.3%</td></tr>
+<tr><td>2026-11-17 22:03</td><td class='num'>6.0</td><td class='num'>75.1%</td></tr>
+<tr><td>2026-11-17 18:14</td><td class='num'>6.0</td><td class='num'>70.9%</td></tr>
+<tr><td>2026-11-17 17:57</td><td class='num'>6.0</td><td class='num'>60.0%</td></tr>
+<tr><td>2026-11-17 13:08</td><td class='num'>5.1</td><td class='num'>80.3%</td></tr>
+<tr><td>2026-11-16 22:03</td><td class='num'>5.9</td><td class='num'>68.7%</td></tr>
+<tr><td>2026-11-16 18:18</td><td class='num'>5.0</td><td class='num'>73.7%</td></tr>
+<tr><td>2026-11-16 17:58</td><td class='num'>6.1</td><td class='num'>70.6%</td></tr>
+<tr><td>2026-11-16 13:04</td><td class='num'>6.0</td><td class='num'>60.8%</td></tr>
+<tr><td>2026-11-15 13:28</td><td class='num'>60.3</td><td class='num'>86.2%</td></tr>
+<tr><td>2026-11-15 13:16</td><td class='num'>1.2</td><td class='num'>36.8%</td></tr>
+<tr><td>2026-11-13 22:10</td><td class='num'>1.2</td><td class='num'>96.5%</td></tr>
+<tr><td>2026-11-13 18:15</td><td class='num'>6.0</td><td class='num'>68.4%</td></tr>
+<tr><td>2026-11-13 17:59</td><td class='num'>5.7</td><td class='num'>66.2%</td></tr>
+<tr><td>2026-11-13 15:20</td><td class='num'>6.0</td><td class='num'>79.4%</td></tr>
+<tr><td>2026-11-12 22:04</td><td class='num'>6.0</td><td class='num'>71.7%</td></tr>
+<tr><td>2026-11-12 18:12</td><td class='num'>6.0</td><td class='num'>71.7%</td></tr>
+<tr><td>2026-11-12 18:00</td><td class='num'>6.0</td><td class='num'>62.0%</td></tr>
+<tr><td>2026-11-12 13:09</td><td class='num'>6.0</td><td class='num'>73.0%</td></tr>
+<tr><td>2026-11-11 22:03</td><td class='num'>6.0</td><td class='num'>52.8%</td></tr>
 <tr><td>2026-11-11 13:02</td><td class='num'>3.3</td><td class='num'>74.9%</td></tr>
 <tr><td>2026-11-10 22:03</td><td class='num'>6.0</td><td class='num'>61.5%</td></tr>
 <tr><td>2026-11-10 13:13</td><td class='num'>5.7</td><td class='num'>63.2%</td></tr>
@@ -285,7 +492,7 @@
         <td class="mono"><span class="hash" title="ad4c9cdf1857034bb06c12e4b0cfba093e6ae3d6 … af6622c310312b810a7dccf4b8af0848c48f44c5">ad4c9cd…af6622c</span></td>
         <td>Nov 2 → Nov 4, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="af6622c310312b810a7dccf4b8af0848c48f44c5">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-af6622c310312b810a7dccf4b8af0848c48f44c5-1793653682000" aria-label="6 Commute master ad4c9cd…af6622c drives" data-target="af6622c310312b810a7dccf4b8af0848c48f44c5">
             6
           </button>
         </td>
@@ -294,11 +501,11 @@
         <td class="num">22s</td>
         <td class="num pct">63.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-af6622c310312b810a7dccf4b8af0848c48f44c5-1793653682000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-11-04 22:04</td><td class='num'>6.0</td><td class='num'>62.7%</td></tr>
@@ -336,7 +543,7 @@
         <td class="mono"><span class="hash" title="ad4c9cdf1857034bb06c12e4b0cfba093e6ae3d6 … 43d648094c2834575dde78a103d9aab1435e7a32">ad4c9cd…43d6480</span></td>
         <td>Nov 2 → Nov 4, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="43d648094c2834575dde78a103d9aab1435e7a32">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-43d648094c2834575dde78a103d9aab1435e7a32-1793642873000" aria-label="6 Non-commute master ad4c9cd…43d6480 drives" data-target="43d648094c2834575dde78a103d9aab1435e7a32">
             6
           </button>
         </td>
@@ -345,11 +552,11 @@
         <td class="num">39s</td>
         <td class="num pct">78.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-43d648094c2834575dde78a103d9aab1435e7a32-1793642873000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-11-04 11:59</td><td class='num'>31.2</td><td class='num'>88.5%</td></tr>
@@ -386,7 +593,7 @@
         <td class="mono"><span class="hash" title="f1b344b781ac14192e3ef887632b0b9528bd9dfa … 0c40995cd7b08ebd363f49ebe84e3cc221322832">f1b344b…0c40995</span></td>
         <td>Nov 1 → Nov 2, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="0c40995cd7b08ebd363f49ebe84e3cc221322832">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-0c40995cd7b08ebd363f49ebe84e3cc221322832-1793584246000" aria-label="8 Non-commute master f1b344b…0c40995 drives" data-target="0c40995cd7b08ebd363f49ebe84e3cc221322832">
             8
           </button>
         </td>
@@ -395,11 +602,11 @@
         <td class="num">32s</td>
         <td class="num pct">67.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-0c40995cd7b08ebd363f49ebe84e3cc221322832-1793584246000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-11-02 09:47</td><td class='num'>7.0</td><td class='num'>40.0%</td></tr>
@@ -437,7 +644,7 @@
         <td class="mono"><span class="hash" title="f1b344b781ac14192e3ef887632b0b9528bd9dfa … 904bb691f5eaa6c4e2bc07b2f36e5b56ace525a3">f1b344b…904bb69</span></td>
         <td>Nov 1, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="904bb691f5eaa6c4e2bc07b2f36e5b56ace525a3">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-904bb691f5eaa6c4e2bc07b2f36e5b56ace525a3-1793566693000" aria-label="3 Commute master f1b344b…904bb69 drives" data-target="904bb691f5eaa6c4e2bc07b2f36e5b56ace525a3">
             3
           </button>
         </td>
@@ -446,11 +653,11 @@
         <td class="num">6s</td>
         <td class="num pct">60.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-904bb691f5eaa6c4e2bc07b2f36e5b56ace525a3-1793566693000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-11-01 22:04</td><td class='num'>5.9</td><td class='num'>51.8%</td></tr>
@@ -484,7 +691,7 @@
         <td class="mono"><span class="hash" title="8ac505cb2db7ca5b4378c060231e4d075eba58c4 … afedebcfd4213a76b99b1f11b5310ed05cee04df">8ac505c…afedebc</span></td>
         <td>Oct 25 → Oct 31, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="afedebcfd4213a76b99b1f11b5310ed05cee04df">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-afedebcfd4213a76b99b1f11b5310ed05cee04df-1792958884000" aria-label="11 Commute master 8ac505c…afedebc drives" data-target="afedebcfd4213a76b99b1f11b5310ed05cee04df">
             11
           </button>
         </td>
@@ -493,11 +700,11 @@
         <td class="num">56s</td>
         <td class="num pct">73.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-afedebcfd4213a76b99b1f11b5310ed05cee04df-1792958884000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-31 22:03</td><td class='num'>6.0</td><td class='num'>73.6%</td></tr>
@@ -538,7 +745,7 @@
         <td class="mono"><span class="hash" title="8ac505cb2db7ca5b4378c060231e4d075eba58c4 … afedebcfd4213a76b99b1f11b5310ed05cee04df">8ac505c…afedebc</span></td>
         <td>Oct 25 → Oct 31, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="afedebcfd4213a76b99b1f11b5310ed05cee04df">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-afedebcfd4213a76b99b1f11b5310ed05cee04df-1792933391000" aria-label="12 Non-commute master 8ac505c…afedebc drives" data-target="afedebcfd4213a76b99b1f11b5310ed05cee04df">
             12
           </button>
         </td>
@@ -547,11 +754,11 @@
         <td class="num">1m 45s</td>
         <td class="num pct">85.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-afedebcfd4213a76b99b1f11b5310ed05cee04df-1792933391000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-31 17:06</td><td class='num'>3.1</td><td class='num'>51.3%</td></tr>
@@ -593,7 +800,7 @@
         <td class="mono"><span class="hash" title="b359ab099dc2b5795c10b3669be5b30b6b5e3a3f … 4cba200f129c9303f9d1e14c4aef6fad95269b4b">b359ab0…4cba200</span></td>
         <td>Oct 15 → Oct 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="4cba200f129c9303f9d1e14c4aef6fad95269b4b">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-4cba200f129c9303f9d1e14c4aef6fad95269b4b-1792113138000" aria-label="13 Commute master b359ab0…4cba200 drives" data-target="4cba200f129c9303f9d1e14c4aef6fad95269b4b">
             13
           </button>
         </td>
@@ -602,11 +809,11 @@
         <td class="num">1m 27s</td>
         <td class="num pct">71.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-4cba200f129c9303f9d1e14c4aef6fad95269b4b-1792113138000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-24 22:26</td><td class='num'>6.0</td><td class='num'>76.7%</td></tr>
@@ -651,7 +858,7 @@
         <td class="mono"><span class="hash" title="5babdb3c211abbcbd075966649cceac9b28ecee4 … 4cba200f129c9303f9d1e14c4aef6fad95269b4b">5babdb3…4cba200</span></td>
         <td>Oct 16 → Oct 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="4cba200f129c9303f9d1e14c4aef6fad95269b4b">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-4cba200f129c9303f9d1e14c4aef6fad95269b4b-1792156883000" aria-label="22 Non-commute master 5babdb3…4cba200 drives" data-target="4cba200f129c9303f9d1e14c4aef6fad95269b4b">
             22
           </button>
         </td>
@@ -660,11 +867,11 @@
         <td class="num">2m 53s</td>
         <td class="num pct">87.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-4cba200f129c9303f9d1e14c4aef6fad95269b4b-1792156883000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-24 11:04</td><td class='num'>31.2</td><td class='num'>92.5%</td></tr>
@@ -716,7 +923,7 @@
         <td class="mono"><span class="hash" title="0091980e7bd40bfd963d6c9bb2d0de574dedf6ad">0091980</span></td>
         <td>Oct 20 → Oct 21, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="0091980e7bd40bfd963d6c9bb2d0de574dedf6ad">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-0091980e7bd40bfd963d6c9bb2d0de574dedf6ad-1792526864000" aria-label="8 Commute agnos20-keenin-opendbc 0091980 drives" data-target="0091980e7bd40bfd963d6c9bb2d0de574dedf6ad">
             8
           </button>
         </td>
@@ -725,11 +932,11 @@
         <td class="num">1m 22s</td>
         <td class="num pct">73.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-0091980e7bd40bfd963d6c9bb2d0de574dedf6ad-1792526864000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-21 22:03</td><td class='num'>3.9</td><td class='num'>60.6%</td></tr>
@@ -767,7 +974,7 @@
         <td class="mono"><span class="hash" title="0091980e7bd40bfd963d6c9bb2d0de574dedf6ad">0091980</span></td>
         <td>Oct 20 → Oct 21, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="0091980e7bd40bfd963d6c9bb2d0de574dedf6ad">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-0091980e7bd40bfd963d6c9bb2d0de574dedf6ad-1792508315000" aria-label="9 Non-commute agnos20-keenin-opendbc 0091980 drives" data-target="0091980e7bd40bfd963d6c9bb2d0de574dedf6ad">
             9
           </button>
         </td>
@@ -776,11 +983,11 @@
         <td class="num">1m 15s</td>
         <td class="num pct">77.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-0091980e7bd40bfd963d6c9bb2d0de574dedf6ad-1792508315000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-21 09:06</td><td class='num'>6.7</td><td class='num'>42.6%</td></tr>
@@ -819,7 +1026,7 @@
         <td class="mono"><span class="hash" title="d4394a265f44b7f559a06489bdc59e7cf72b5393">d4394a2</span></td>
         <td>Oct 5 → Oct 15, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d4394a265f44b7f559a06489bdc59e7cf72b5393">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-d4394a265f44b7f559a06489bdc59e7cf72b5393-1791236653000" aria-label="7 Commute resfit-keenin-opendbc d4394a2 drives" data-target="d4394a265f44b7f559a06489bdc59e7cf72b5393">
             7
           </button>
         </td>
@@ -828,11 +1035,11 @@
         <td class="num">45s</td>
         <td class="num pct">72.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-d4394a265f44b7f559a06489bdc59e7cf72b5393-1791236653000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-15 17:53</td><td class='num'>6.0</td><td class='num'>53.8%</td></tr>
@@ -869,7 +1076,7 @@
         <td class="mono"><span class="hash" title="d4394a265f44b7f559a06489bdc59e7cf72b5393">d4394a2</span></td>
         <td>Oct 5 → Oct 15, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d4394a265f44b7f559a06489bdc59e7cf72b5393">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-d4394a265f44b7f559a06489bdc59e7cf72b5393-1791248568000" aria-label="7 Non-commute resfit-keenin-opendbc d4394a2 drives" data-target="d4394a265f44b7f559a06489bdc59e7cf72b5393">
             7
           </button>
         </td>
@@ -878,11 +1085,11 @@
         <td class="num">1m 36s</td>
         <td class="num pct">78.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-d4394a265f44b7f559a06489bdc59e7cf72b5393-1791248568000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-15 10:02</td><td class='num'>3.4</td><td class='num'>80.6%</td></tr>
@@ -919,7 +1126,7 @@
         <td class="mono"><span class="hash" title="ad2ed478b39bc162629ea47513b782c15980c3b7">ad2ed47</span></td>
         <td>Oct 13, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="ad2ed478b39bc162629ea47513b782c15980c3b7">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-ad2ed478b39bc162629ea47513b782c15980c3b7-1791922355000" aria-label="3 Commute master ad2ed47 drives" data-target="ad2ed478b39bc162629ea47513b782c15980c3b7">
             3
           </button>
         </td>
@@ -928,11 +1135,11 @@
         <td class="num">13s</td>
         <td class="num pct">73.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-ad2ed478b39bc162629ea47513b782c15980c3b7-1791922355000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-13 22:03</td><td class='num'>6.0</td><td class='num'>70.9%</td></tr>
@@ -967,7 +1174,7 @@
         <td class="mono"><span class="hash" title="1bb7f98cda6b693be6d90de281751cd9415b6248 … ad2ed478b39bc162629ea47513b782c15980c3b7">1bb7f98…ad2ed47</span></td>
         <td>Oct 12 → Oct 13, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="ad2ed478b39bc162629ea47513b782c15980c3b7">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-ad2ed478b39bc162629ea47513b782c15980c3b7-1791818919000" aria-label="10 Non-commute master 1bb7f98…ad2ed47 drives" data-target="ad2ed478b39bc162629ea47513b782c15980c3b7">
             10
           </button>
         </td>
@@ -976,11 +1183,11 @@
         <td class="num">1m 19s</td>
         <td class="num pct">83.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-ad2ed478b39bc162629ea47513b782c15980c3b7-1791818919000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-13 18:19</td><td class='num'>5.5</td><td class='num'>56.0%</td></tr>
@@ -1020,7 +1227,7 @@
         <td class="mono"><span class="hash" title="16d4b9ae6b264629f7fb04a0de526326af178372 … d2e0f64fe04db52bd43003efd8dcb5297bd4722f">16d4b9a…d2e0f64</span></td>
         <td>Oct 9, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d2e0f64fe04db52bd43003efd8dcb5297bd4722f">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-d2e0f64fe04db52bd43003efd8dcb5297bd4722f-1791576072000" aria-label="4 Commute master 16d4b9a…d2e0f64 drives" data-target="d2e0f64fe04db52bd43003efd8dcb5297bd4722f">
             4
           </button>
         </td>
@@ -1029,11 +1236,11 @@
         <td class="num">37s</td>
         <td class="num pct">75.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-d2e0f64fe04db52bd43003efd8dcb5297bd4722f-1791576072000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-09 22:07</td><td class='num'>6.0</td><td class='num'>69.4%</td></tr>
@@ -1067,7 +1274,7 @@
         <td class="mono"><span class="hash" title="16d4b9ae6b264629f7fb04a0de526326af178372 … d2e0f64fe04db52bd43003efd8dcb5297bd4722f">16d4b9a…d2e0f64</span></td>
         <td>Oct 9 → Oct 11, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d2e0f64fe04db52bd43003efd8dcb5297bd4722f">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-d2e0f64fe04db52bd43003efd8dcb5297bd4722f-1791557929000" aria-label="4 Non-commute master 16d4b9a…d2e0f64 drives" data-target="d2e0f64fe04db52bd43003efd8dcb5297bd4722f">
             4
           </button>
         </td>
@@ -1076,11 +1283,11 @@
         <td class="num">59s</td>
         <td class="num pct">90.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-d2e0f64fe04db52bd43003efd8dcb5297bd4722f-1791557929000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-11 12:05</td><td class='num'>31.2</td><td class='num'>90.1%</td></tr>
@@ -1114,7 +1321,7 @@
         <td class="mono"><span class="hash" title="b0b13389d3caed4d578d528addaf23052a463cd3">b0b1338</span></td>
         <td>Oct 7, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="b0b13389d3caed4d578d528addaf23052a463cd3">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-b0b13389d3caed4d578d528addaf23052a463cd3-1791403741000" aria-label="4 Commute mountain-dew-keenin-opendbc b0b1338 drives" data-target="b0b13389d3caed4d578d528addaf23052a463cd3">
             4
           </button>
         </td>
@@ -1123,11 +1330,11 @@
         <td class="num">57s</td>
         <td class="num pct">69.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-b0b13389d3caed4d578d528addaf23052a463cd3-1791403741000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-07 22:07</td><td class='num'>6.0</td><td class='num'>82.1%</td></tr>
@@ -1161,7 +1368,7 @@
         <td class="mono"><span class="hash" title="b0b13389d3caed4d578d528addaf23052a463cd3">b0b1338</span></td>
         <td>Oct 7, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="b0b13389d3caed4d578d528addaf23052a463cd3">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-b0b13389d3caed4d578d528addaf23052a463cd3-1791387865000" aria-label="5 Non-commute mountain-dew-keenin-opendbc b0b1338 drives" data-target="b0b13389d3caed4d578d528addaf23052a463cd3">
             5
           </button>
         </td>
@@ -1170,11 +1377,11 @@
         <td class="num">1m 02s</td>
         <td class="num pct">82.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-b0b13389d3caed4d578d528addaf23052a463cd3-1791387865000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-07 11:44</td><td class='num'>4.2</td><td class='num'>68.5%</td></tr>
@@ -1209,7 +1416,7 @@
         <td class="mono"><span class="hash" title="68e501d883e0ae40d6c26af7483a05c989fb53b4">68e501d</span></td>
         <td>Oct 4, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="68e501d883e0ae40d6c26af7483a05c989fb53b4">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-68e501d883e0ae40d6c26af7483a05c989fb53b4-1791144928000" aria-label="4 Commute boooost 68e501d drives" data-target="68e501d883e0ae40d6c26af7483a05c989fb53b4">
             4
           </button>
         </td>
@@ -1218,11 +1425,11 @@
         <td class="num">37s</td>
         <td class="num pct">70.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-68e501d883e0ae40d6c26af7483a05c989fb53b4-1791144928000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-04 22:04</td><td class='num'>6.0</td><td class='num'>74.6%</td></tr>
@@ -1256,7 +1463,7 @@
         <td class="mono"><span class="hash" title="68e501d883e0ae40d6c26af7483a05c989fb53b4">68e501d</span></td>
         <td>Oct 4 → Oct 5, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="68e501d883e0ae40d6c26af7483a05c989fb53b4">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-68e501d883e0ae40d6c26af7483a05c989fb53b4-1791124528000" aria-label="7 Non-commute boooost 68e501d drives" data-target="68e501d883e0ae40d6c26af7483a05c989fb53b4">
             7
           </button>
         </td>
@@ -1265,11 +1472,11 @@
         <td class="num">1m 20s</td>
         <td class="num pct">91.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-68e501d883e0ae40d6c26af7483a05c989fb53b4-1791124528000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-05 12:43</td><td class='num'>30.7</td><td class='num'>93.3%</td></tr>
@@ -1306,7 +1513,7 @@
         <td class="mono"><span class="hash" title="a535f04f592f9e74d07b43786ee9b615317851e7">a535f04</span></td>
         <td>Sep 28 → Oct 3, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="a535f04f592f9e74d07b43786ee9b615317851e7">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-a535f04f592f9e74d07b43786ee9b615317851e7-1790626273000" aria-label="21 Commute boooost a535f04 drives" data-target="a535f04f592f9e74d07b43786ee9b615317851e7">
             21
           </button>
         </td>
@@ -1315,11 +1522,11 @@
         <td class="num">2m 29s</td>
         <td class="num pct">69.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-a535f04f592f9e74d07b43786ee9b615317851e7-1790626273000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-03 22:03</td><td class='num'>6.5</td><td class='num'>70.0%</td></tr>
@@ -1370,7 +1577,7 @@
         <td class="mono"><span class="hash" title="a535f04f592f9e74d07b43786ee9b615317851e7">a535f04</span></td>
         <td>Sep 26 → Oct 3, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="a535f04f592f9e74d07b43786ee9b615317851e7">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-a535f04f592f9e74d07b43786ee9b615317851e7-1790428933000" aria-label="28 Non-commute boooost a535f04 drives" data-target="a535f04f592f9e74d07b43786ee9b615317851e7">
             28
           </button>
         </td>
@@ -1379,11 +1586,11 @@
         <td class="num">8m 35s</td>
         <td class="num pct">87.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-a535f04f592f9e74d07b43786ee9b615317851e7-1790428933000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-10-03 18:07</td><td class='num'>9.7</td><td class='num'>61.0%</td></tr>
@@ -1441,7 +1648,7 @@
         <td class="mono"><span class="hash" title="a86351c3efcc72a407f8b16049861661a0904ccb … afa47035ba71a608b26282f4f571af921ab6ce08">a86351c…afa4703</span></td>
         <td>Sep 22 → Sep 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="afa47035ba71a608b26282f4f571af921ab6ce08">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-afa47035ba71a608b26282f4f571af921ab6ce08-1790126315000" aria-label="10 Commute master a86351c…afa4703 drives" data-target="afa47035ba71a608b26282f4f571af921ab6ce08">
             10
           </button>
         </td>
@@ -1450,11 +1657,11 @@
         <td class="num">1m 40s</td>
         <td class="num pct">70.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-afa47035ba71a608b26282f4f571af921ab6ce08-1790126315000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-24 22:04</td><td class='num'>6.0</td><td class='num'>86.5%</td></tr>
@@ -1496,7 +1703,7 @@
         <td class="mono"><span class="hash" title="f00d226d39e3900b6628f158c2c93738d67c9b18 … afa47035ba71a608b26282f4f571af921ab6ce08">f00d226…afa4703</span></td>
         <td>Sep 23 → Sep 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="afa47035ba71a608b26282f4f571af921ab6ce08">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-afa47035ba71a608b26282f4f571af921ab6ce08-1790181516000" aria-label="4 Non-commute master f00d226…afa4703 drives" data-target="afa47035ba71a608b26282f4f571af921ab6ce08">
             4
           </button>
         </td>
@@ -1505,11 +1712,11 @@
         <td class="num">1m 14s</td>
         <td class="num pct">90.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-afa47035ba71a608b26282f4f571af921ab6ce08-1790181516000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-24 09:13</td><td class='num'>31.0</td><td class='num'>91.7%</td></tr>
@@ -1544,7 +1751,7 @@
         <td class="mono"><span class="hash" title="71b4ac99faec8628863e89d05f0aeb5cdd05309a">71b4ac9</span></td>
         <td>Sep 23, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="71b4ac99faec8628863e89d05f0aeb5cdd05309a">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-71b4ac99faec8628863e89d05f0aeb5cdd05309a-1790178901000" aria-label="3 Non-commute worldmodel-plan-5fps 71b4ac9 drives" data-target="71b4ac99faec8628863e89d05f0aeb5cdd05309a">
             3
           </button>
         </td>
@@ -1553,11 +1760,11 @@
         <td class="num">20s</td>
         <td class="num pct">88.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-71b4ac99faec8628863e89d05f0aeb5cdd05309a-1790178901000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-23 09:06</td><td class='num'>23.1</td><td class='num'>88.4%</td></tr>
@@ -1590,7 +1797,7 @@
         <td class="mono"><span class="hash" title="2eee697f7d3ad80c599e0d08fa6d79c346c96968 … 521db4c825d37eb5f29acf955daa88da003e4433">2eee697…521db4c</span></td>
         <td>Sep 19 → Sep 22, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="521db4c825d37eb5f29acf955daa88da003e4433">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-521db4c825d37eb5f29acf955daa88da003e4433-1789848196000" aria-label="12 Commute master 2eee697…521db4c drives" data-target="521db4c825d37eb5f29acf955daa88da003e4433">
             12
           </button>
         </td>
@@ -1599,11 +1806,11 @@
         <td class="num">1m 56s</td>
         <td class="num pct">72.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-521db4c825d37eb5f29acf955daa88da003e4433-1789848196000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-22 17:55</td><td class='num'>5.5</td><td class='num'>65.4%</td></tr>
@@ -1647,7 +1854,7 @@
         <td class="mono"><span class="hash" title="5ae0da0e465a21cb32b07eac0a987c24b2b7945e … 521db4c825d37eb5f29acf955daa88da003e4433">5ae0da0…521db4c</span></td>
         <td>Sep 19 → Sep 22, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="521db4c825d37eb5f29acf955daa88da003e4433">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-521db4c825d37eb5f29acf955daa88da003e4433-1789822092000" aria-label="7 Non-commute master 5ae0da0…521db4c drives" data-target="521db4c825d37eb5f29acf955daa88da003e4433">
             7
           </button>
         </td>
@@ -1656,11 +1863,11 @@
         <td class="num">6m 51s</td>
         <td class="num pct">90.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-521db4c825d37eb5f29acf955daa88da003e4433-1789822092000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-22 11:05</td><td class='num'>29.7</td><td class='num'>93.9%</td></tr>
@@ -1698,7 +1905,7 @@
         <td class="mono"><span class="hash" title="df7e0e5e77a41565fb4811787a42db8937dca2f5">df7e0e5</span></td>
         <td>Sep 18, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="df7e0e5e77a41565fb4811787a42db8937dca2f5">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-df7e0e5e77a41565fb4811787a42db8937dca2f5-1789741542000" aria-label="3 Non-commute master df7e0e5 drives" data-target="df7e0e5e77a41565fb4811787a42db8937dca2f5">
             3
           </button>
         </td>
@@ -1707,11 +1914,11 @@
         <td class="num">3m 13s</td>
         <td class="num pct">89.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-df7e0e5e77a41565fb4811787a42db8937dca2f5-1789741542000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-18 18:03</td><td class='num'>9.8</td><td class='num'>81.8%</td></tr>
@@ -1745,7 +1952,7 @@
         <td class="mono"><span class="hash" title="4d9d1bc34168215ba8a093b168e0073acf5336cc … bd176cb6a7c9aec51bb92577b7e3a6035a6986c6">4d9d1bc…bd176cb</span></td>
         <td>Sep 17, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="bd176cb6a7c9aec51bb92577b7e3a6035a6986c6">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-bd176cb6a7c9aec51bb92577b7e3a6035a6986c6-1789653556000" aria-label="5 Non-commute master 4d9d1bc…bd176cb drives" data-target="bd176cb6a7c9aec51bb92577b7e3a6035a6986c6">
             5
           </button>
         </td>
@@ -1754,11 +1961,11 @@
         <td class="num">1m 34s</td>
         <td class="num pct">76.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-bd176cb6a7c9aec51bb92577b7e3a6035a6986c6-1789653556000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-17 18:01</td><td class='num'>12.8</td><td class='num'>55.1%</td></tr>
@@ -1794,7 +2001,7 @@
         <td class="mono"><span class="hash" title="fa9f56ed766182f3c30f37c4155f363749168520 … b751b04cdad7dde9c738ede3cab79fa673d15541">fa9f56e…b751b04</span></td>
         <td>Sep 15, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="b751b04cdad7dde9c738ede3cab79fa673d15541">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-b751b04cdad7dde9c738ede3cab79fa673d15541-1789483554000" aria-label="5 Non-commute master fa9f56e…b751b04 drives" data-target="b751b04cdad7dde9c738ede3cab79fa673d15541">
             5
           </button>
         </td>
@@ -1803,11 +2010,11 @@
         <td class="num">1m 39s</td>
         <td class="num pct">79.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-b751b04cdad7dde9c738ede3cab79fa673d15541-1789483554000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-15 13:19</td><td class='num'>4.2</td><td class='num'>63.1%</td></tr>
@@ -1842,7 +2049,7 @@
         <td class="mono"><span class="hash" title="0cf294d85fbaffd94a83f08536cf7a1bb3e75c80 … 5f50bda7ba1a78862d0886c75f03125446bc6f1b">0cf294d…5f50bda</span></td>
         <td>Sep 12 → Sep 14, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="5f50bda7ba1a78862d0886c75f03125446bc6f1b">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-5f50bda7ba1a78862d0886c75f03125446bc6f1b-1789243741000" aria-label="6 Commute master 0cf294d…5f50bda drives" data-target="5f50bda7ba1a78862d0886c75f03125446bc6f1b">
             6
           </button>
         </td>
@@ -1851,11 +2058,11 @@
         <td class="num">1m 01s</td>
         <td class="num pct">88.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-5f50bda7ba1a78862d0886c75f03125446bc6f1b-1789243741000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-14 22:05</td><td class='num'>5.9</td><td class='num'>89.7%</td></tr>
@@ -1891,7 +2098,7 @@
         <td class="mono"><span class="hash" title="0cf294d85fbaffd94a83f08536cf7a1bb3e75c80 … 5f50bda7ba1a78862d0886c75f03125446bc6f1b">0cf294d…5f50bda</span></td>
         <td>Sep 12 → Sep 14, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="5f50bda7ba1a78862d0886c75f03125446bc6f1b">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-5f50bda7ba1a78862d0886c75f03125446bc6f1b-1789238526000" aria-label="8 Non-commute master 0cf294d…5f50bda drives" data-target="5f50bda7ba1a78862d0886c75f03125446bc6f1b">
             8
           </button>
         </td>
@@ -1900,11 +2107,11 @@
         <td class="num">2m 42s</td>
         <td class="num pct">86.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-5f50bda7ba1a78862d0886c75f03125446bc6f1b-1789238526000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-14 13:13</td><td class='num'>30.7</td><td class='num'>92.4%</td></tr>
@@ -1942,7 +2149,7 @@
         <td class="mono"><span class="hash" title="37bfa1413edcdc2e8844984b83727c33f81d8f46">37bfa14</span></td>
         <td>Sep 9 → Sep 11, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="37bfa1413edcdc2e8844984b83727c33f81d8f46">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-37bfa1413edcdc2e8844984b83727c33f81d8f46-1788984790000" aria-label="10 Commute codex/cinque-divergence-mask 37bfa14 drives" data-target="37bfa1413edcdc2e8844984b83727c33f81d8f46">
             10
           </button>
         </td>
@@ -1951,11 +2158,11 @@
         <td class="num">1m 41s</td>
         <td class="num pct">77.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-37bfa1413edcdc2e8844984b83727c33f81d8f46-1788984790000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-11 22:04</td><td class='num'>6.0</td><td class='num'>91.8%</td></tr>
@@ -1995,7 +2202,7 @@
         <td class="mono"><span class="hash" title="37bfa1413edcdc2e8844984b83727c33f81d8f46">37bfa14</span></td>
         <td>Sep 9 → Sep 11, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="37bfa1413edcdc2e8844984b83727c33f81d8f46">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-37bfa1413edcdc2e8844984b83727c33f81d8f46-1788961559000" aria-label="3 Non-commute codex/cinque-divergence-mask 37bfa14 drives" data-target="37bfa1413edcdc2e8844984b83727c33f81d8f46">
             3
           </button>
         </td>
@@ -2004,11 +2211,11 @@
         <td class="num">1m 18s</td>
         <td class="num pct">96.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-37bfa1413edcdc2e8844984b83727c33f81d8f46-1788961559000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-11 10:44</td><td class='num'>6.8</td><td class='num'>80.9%</td></tr>
@@ -2041,7 +2248,7 @@
         <td class="mono"><span class="hash" title="f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0">f7a1583</span></td>
         <td>Sep 2 → Sep 3, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0-1788379739000" aria-label="7 Commute BMRLNAPv6 f7a1583 drives" data-target="f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0">
             7
           </button>
         </td>
@@ -2050,11 +2257,11 @@
         <td class="num">47s</td>
         <td class="num pct">67.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0-1788379739000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-03 22:03</td><td class='num'>6.0</td><td class='num'>73.3%</td></tr>
@@ -2091,7 +2298,7 @@
         <td class="mono"><span class="hash" title="f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0">f7a1583</span></td>
         <td>Sep 3 → Sep 8, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0-1788464546000" aria-label="3 Non-commute BMRLNAPv6 f7a1583 drives" data-target="f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0">
             3
           </button>
         </td>
@@ -2100,11 +2307,11 @@
         <td class="num">43s</td>
         <td class="num pct">89.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-f7a158371f2caa0fcacdf61b0fdc2b7a35897ed0-1788464546000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-08 22:47</td><td class='num'>3.0</td><td class='num'>32.8%</td></tr>
@@ -2137,7 +2344,7 @@
         <td class="mono"><span class="hash" title="4adbb85742b465108ac579da680bcc633eedb2cc … e10c0fd960016e385f1135d9af4af03b634a7ad2">4adbb85…e10c0fd</span></td>
         <td>Aug 31 → Sep 1, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="e10c0fd960016e385f1135d9af4af03b634a7ad2">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-e10c0fd960016e385f1135d9af4af03b634a7ad2-1788208092000" aria-label="3 Commute master 4adbb85…e10c0fd drives" data-target="e10c0fd960016e385f1135d9af4af03b634a7ad2">
             3
           </button>
         </td>
@@ -2146,11 +2353,11 @@
         <td class="num">29s</td>
         <td class="num pct">61.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-e10c0fd960016e385f1135d9af4af03b634a7ad2-1788208092000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-09-01 13:13</td><td class='num'>6.0</td><td class='num'>35.7%</td></tr>
@@ -2184,7 +2391,7 @@
         <td class="mono"><span class="hash" title="db06f5f36caa379e112bafd38423e37b66fa4149">db06f5f</span></td>
         <td>Aug 26 → Aug 28, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="db06f5f36caa379e112bafd38423e37b66fa4149">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-db06f5f36caa379e112bafd38423e37b66fa4149-1787774905000" aria-label="10 Commute happy-birthday db06f5f drives" data-target="db06f5f36caa379e112bafd38423e37b66fa4149">
             10
           </button>
         </td>
@@ -2193,11 +2400,11 @@
         <td class="num">59s</td>
         <td class="num pct">65.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-db06f5f36caa379e112bafd38423e37b66fa4149-1787774905000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-28 22:03</td><td class='num'>5.9</td><td class='num'>70.8%</td></tr>
@@ -2237,7 +2444,7 @@
         <td class="mono"><span class="hash" title="db06f5f36caa379e112bafd38423e37b66fa4149">db06f5f</span></td>
         <td>Aug 26 → Aug 28, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="db06f5f36caa379e112bafd38423e37b66fa4149">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-db06f5f36caa379e112bafd38423e37b66fa4149-1787755429000" aria-label="4 Non-commute happy-birthday db06f5f drives" data-target="db06f5f36caa379e112bafd38423e37b66fa4149">
             4
           </button>
         </td>
@@ -2246,11 +2453,11 @@
         <td class="num">25s</td>
         <td class="num pct">57.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-db06f5f36caa379e112bafd38423e37b66fa4149-1787755429000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-28 17:57</td><td class='num'>5.8</td><td class='num'>44.4%</td></tr>
@@ -2285,7 +2492,7 @@
         <td class="mono"><span class="hash" title="6691f163a4ed8a9c4e2ca95efc29c04478ec0250">6691f16</span></td>
         <td>Aug 21 → Aug 25, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="6691f163a4ed8a9c4e2ca95efc29c04478ec0250">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-6691f163a4ed8a9c4e2ca95efc29c04478ec0250-1787355929000" aria-label="12 Non-commute i-desire-desirable-desire 6691f16 drives" data-target="6691f163a4ed8a9c4e2ca95efc29c04478ec0250">
             12
           </button>
         </td>
@@ -2294,11 +2501,11 @@
         <td class="num">3m 56s</td>
         <td class="num pct">90.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-6691f163a4ed8a9c4e2ca95efc29c04478ec0250-1787355929000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-25 08:58</td><td class='num'>10.6</td><td class='num'>74.0%</td></tr>
@@ -2341,7 +2548,7 @@
         <td class="mono"><span class="hash" title="7e3ff7e914a40ac25399a2caedbce3580fdde6a2">7e3ff7e</span></td>
         <td>Aug 20 → Aug 21, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="7e3ff7e914a40ac25399a2caedbce3580fdde6a2">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-7e3ff7e914a40ac25399a2caedbce3580fdde6a2-1787288708000" aria-label="3 Non-commute remove-avgpool 7e3ff7e drives" data-target="7e3ff7e914a40ac25399a2caedbce3580fdde6a2">
             3
           </button>
         </td>
@@ -2350,11 +2557,11 @@
         <td class="num">27s</td>
         <td class="num pct">53.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-7e3ff7e914a40ac25399a2caedbce3580fdde6a2-1787288708000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-21 14:25</td><td class='num'>3.1</td><td class='num'>54.5%</td></tr>
@@ -2387,7 +2594,7 @@
         <td class="mono"><span class="hash" title="f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3">f895648</span></td>
         <td>Aug 18 → Aug 20, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3-1787086828000" aria-label="7 Commute nightly-chestnut-dev f895648 drives" data-target="f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3">
             7
           </button>
         </td>
@@ -2396,11 +2603,11 @@
         <td class="num">1m 00s</td>
         <td class="num pct">65.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3-1787086828000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-20 18:13</td><td class='num'>6.1</td><td class='num'>41.0%</td></tr>
@@ -2437,7 +2644,7 @@
         <td class="mono"><span class="hash" title="f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3">f895648</span></td>
         <td>Aug 18 → Aug 19, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3-1787079697000" aria-label="4 Non-commute nightly-chestnut-dev f895648 drives" data-target="f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3">
             4
           </button>
         </td>
@@ -2446,11 +2653,11 @@
         <td class="num">44s</td>
         <td class="num pct">78.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-f8956484e6bada0cfcb1b4cdfedd0fd4387e7eb3-1787079697000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-19 18:10</td><td class='num'>6.1</td><td class='num'>64.5%</td></tr>
@@ -2485,7 +2692,7 @@
         <td class="mono"><span class="hash" title="6b88d9ee802a3fc37fd78ca3f0cdb5fb54191879">6b88d9e</span></td>
         <td>Aug 18, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="6b88d9ee802a3fc37fd78ca3f0cdb5fb54191879">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-6b88d9ee802a3fc37fd78ca3f0cdb5fb54191879-1787070495000" aria-label="3 Non-commute fix_e2e_long_override_jerk 6b88d9e drives" data-target="6b88d9ee802a3fc37fd78ca3f0cdb5fb54191879">
             3
           </button>
         </td>
@@ -2494,11 +2701,11 @@
         <td class="num">31s</td>
         <td class="num pct">57.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-6b88d9ee802a3fc37fd78ca3f0cdb5fb54191879-1787070495000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-18 10:39</td><td class='num'>4.1</td><td class='num'>56.5%</td></tr>
@@ -2531,7 +2738,7 @@
         <td class="mono"><span class="hash" title="94a80e7b3ba90d1f93032539537498e9752c8e9d">94a80e7</span></td>
         <td>Aug 17, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="94a80e7b3ba90d1f93032539537498e9752c8e9d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-94a80e7b3ba90d1f93032539537498e9752c8e9d-1786997004000" aria-label="4 Commute tt-driving 94a80e7 drives" data-target="94a80e7b3ba90d1f93032539537498e9752c8e9d">
             4
           </button>
         </td>
@@ -2540,11 +2747,11 @@
         <td class="num">49s</td>
         <td class="num pct">64.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-94a80e7b3ba90d1f93032539537498e9752c8e9d-1786997004000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-17 22:06</td><td class='num'>5.9</td><td class='num'>74.9%</td></tr>
@@ -2579,7 +2786,7 @@
         <td class="mono"><span class="hash" title="0394d7284cfc229f772ee4fa73ff724ba8245110">0394d72</span></td>
         <td>Aug 15 → Aug 16, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="0394d7284cfc229f772ee4fa73ff724ba8245110">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-0394d7284cfc229f772ee4fa73ff724ba8245110-1786824440000" aria-label="6 Commute tsfdo 0394d72 drives" data-target="0394d7284cfc229f772ee4fa73ff724ba8245110">
             6
           </button>
         </td>
@@ -2588,11 +2795,11 @@
         <td class="num">56s</td>
         <td class="num pct">73.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-0394d7284cfc229f772ee4fa73ff724ba8245110-1786824440000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-16 22:01</td><td class='num'>5.9</td><td class='num'>73.5%</td></tr>
@@ -2629,7 +2836,7 @@
         <td class="mono"><span class="hash" title="4d911346cde4e0d2978a625f31679808284cc19d">4d91134</span></td>
         <td>Aug 12 → Aug 14, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="4d911346cde4e0d2978a625f31679808284cc19d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-4d911346cde4e0d2978a625f31679808284cc19d-1786597516000" aria-label="9 Commute terrific-super-fantastic 4d91134 drives" data-target="4d911346cde4e0d2978a625f31679808284cc19d">
             9
           </button>
         </td>
@@ -2638,11 +2845,11 @@
         <td class="num">47s</td>
         <td class="num pct">70.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-4d911346cde4e0d2978a625f31679808284cc19d-1786597516000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-14 22:03</td><td class='num'>5.9</td><td class='num'>73.7%</td></tr>
@@ -2681,7 +2888,7 @@
         <td class="mono"><span class="hash" title="4d911346cde4e0d2978a625f31679808284cc19d">4d91134</span></td>
         <td>Aug 13 → Aug 15, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="4d911346cde4e0d2978a625f31679808284cc19d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-4d911346cde4e0d2978a625f31679808284cc19d-1786639581000" aria-label="3 Non-commute terrific-super-fantastic 4d91134 drives" data-target="4d911346cde4e0d2978a625f31679808284cc19d">
             3
           </button>
         </td>
@@ -2690,11 +2897,11 @@
         <td class="num">1m 18s</td>
         <td class="num pct">89.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-4d911346cde4e0d2978a625f31679808284cc19d-1786639581000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-15 11:39</td><td class='num'>30.8</td><td class='num'>87.0%</td></tr>
@@ -2727,7 +2934,7 @@
         <td class="mono"><span class="hash" title="35703097905a122c9f3ddf0d12889b4873d7e2a2">3570309</span></td>
         <td>Aug 12, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="35703097905a122c9f3ddf0d12889b4873d7e2a2">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-35703097905a122c9f3ddf0d12889b4873d7e2a2-1786565440000" aria-label="3 Commute rdf-driving 3570309 drives" data-target="35703097905a122c9f3ddf0d12889b4873d7e2a2">
             3
           </button>
         </td>
@@ -2736,11 +2943,11 @@
         <td class="num">12s</td>
         <td class="num pct">62.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-35703097905a122c9f3ddf0d12889b4873d7e2a2-1786565440000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-12 18:16</td><td class='num'>6.0</td><td class='num'>49.0%</td></tr>
@@ -2774,7 +2981,7 @@
         <td class="mono"><span class="hash" title="7fb03ca474f03e95e59ec0c8a6c5fba831bd5fd1">7fb03ca</span></td>
         <td>Aug 11, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="7fb03ca474f03e95e59ec0c8a6c5fba831bd5fd1">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-7fb03ca474f03e95e59ec0c8a6c5fba831bd5fd1-1786482661000" aria-label="4 Commute rdf-driving 7fb03ca drives" data-target="7fb03ca474f03e95e59ec0c8a6c5fba831bd5fd1">
             4
           </button>
         </td>
@@ -2783,11 +2990,11 @@
         <td class="num">27s</td>
         <td class="num pct">69.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-7fb03ca474f03e95e59ec0c8a6c5fba831bd5fd1-1786482661000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-11 20:05</td><td class='num'>6.2</td><td class='num'>79.9%</td></tr>
@@ -2823,7 +3030,7 @@
         <td class="mono"><span class="hash" title="a5a6412d08474cffb49a69afb910756afdee123e">a5a6412</span></td>
         <td>Aug 10 → Aug 11, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="a5a6412d08474cffb49a69afb910756afdee123e">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-a5a6412d08474cffb49a69afb910756afdee123e-1786389662000" aria-label="5 Non-commute rdf-driving a5a6412 drives" data-target="a5a6412d08474cffb49a69afb910756afdee123e">
             5
           </button>
         </td>
@@ -2832,11 +3039,11 @@
         <td class="num">3m 12s</td>
         <td class="num pct">77.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-a5a6412d08474cffb49a69afb910756afdee123e-1786389662000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-11 10:05</td><td class='num'>70.9</td><td class='num'>78.9%</td></tr>
@@ -2872,7 +3079,7 @@
         <td class="mono"><span class="hash" title="b057f3cc0179c9945d354ffe08e58893448b45ee">b057f3c</span></td>
         <td>Aug 9, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="b057f3cc0179c9945d354ffe08e58893448b45ee">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-b057f3cc0179c9945d354ffe08e58893448b45ee-1786306525000" aria-label="3 Non-commute rdf-driving b057f3c drives" data-target="b057f3cc0179c9945d354ffe08e58893448b45ee">
             3
           </button>
         </td>
@@ -2881,11 +3088,11 @@
         <td class="num">19s</td>
         <td class="num pct">61.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-b057f3cc0179c9945d354ffe08e58893448b45ee-1786306525000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-09 18:05</td><td class='num'>6.1</td><td class='num'>61.9%</td></tr>
@@ -2918,7 +3125,7 @@
         <td class="mono"><span class="hash" title="8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58">8d529d9</span></td>
         <td>Aug 6 → Aug 8, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58-1786046873000" aria-label="6 Commute rdf-driving 8d529d9 drives" data-target="8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58">
             6
           </button>
         </td>
@@ -2927,11 +3134,11 @@
         <td class="num">32s</td>
         <td class="num pct">75.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58-1786046873000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-08 22:08</td><td class='num'>6.0</td><td class='num'>74.4%</td></tr>
@@ -2967,7 +3174,7 @@
         <td class="mono"><span class="hash" title="8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58">8d529d9</span></td>
         <td>Aug 6 → Aug 9, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58-1786007095000" aria-label="6 Non-commute rdf-driving 8d529d9 drives" data-target="8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58">
             6
           </button>
         </td>
@@ -2976,11 +3183,11 @@
         <td class="num">1m 10s</td>
         <td class="num pct">84.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-8d529d9cf84a480c75e5a1e1d45d5a16e0d8cf58-1786007095000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-09 11:05</td><td class='num'>31.2</td><td class='num'>89.5%</td></tr>
@@ -3016,7 +3223,7 @@
         <td class="mono"><span class="hash" title="630379056698e264d5bd2b4d60d0a165c9d0b9df">6303790</span></td>
         <td>Aug 1 → Aug 5, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="630379056698e264d5bd2b4d60d0a165c9d0b9df">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-630379056698e264d5bd2b4d60d0a165c9d0b9df-1785614927000" aria-label="11 Commute brh-driving 6303790 drives" data-target="630379056698e264d5bd2b4d60d0a165c9d0b9df">
             11
           </button>
         </td>
@@ -3025,11 +3232,11 @@
         <td class="num">1m 14s</td>
         <td class="num pct">67.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-630379056698e264d5bd2b4d60d0a165c9d0b9df-1785614927000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-05 13:06</td><td class='num'>6.0</td><td class='num'>69.6%</td></tr>
@@ -3070,7 +3277,7 @@
         <td class="mono"><span class="hash" title="630379056698e264d5bd2b4d60d0a165c9d0b9df">6303790</span></td>
         <td>Aug 3 → Aug 5, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="630379056698e264d5bd2b4d60d0a165c9d0b9df">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-630379056698e264d5bd2b4d60d0a165c9d0b9df-1785770634000" aria-label="4 Non-commute brh-driving 6303790 drives" data-target="630379056698e264d5bd2b4d60d0a165c9d0b9df">
             4
           </button>
         </td>
@@ -3079,11 +3286,11 @@
         <td class="num">32s</td>
         <td class="num pct">64.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-630379056698e264d5bd2b4d60d0a165c9d0b9df-1785770634000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-08-05 11:33</td><td class='num'>10.2</td><td class='num'>64.9%</td></tr>
@@ -3117,7 +3324,7 @@
         <td class="mono"><span class="hash" title="d93c00e63136955aade471700680572611c0bfe6">d93c00e</span></td>
         <td>Jul 30 → Jul 31, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d93c00e63136955aade471700680572611c0bfe6">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-d93c00e63136955aade471700680572611c0bfe6-1785441753000" aria-label="6 Commute brh-driving d93c00e drives" data-target="d93c00e63136955aade471700680572611c0bfe6">
             6
           </button>
         </td>
@@ -3126,11 +3333,11 @@
         <td class="num">50s</td>
         <td class="num pct">69.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-d93c00e63136955aade471700680572611c0bfe6-1785441753000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-31 22:04</td><td class='num'>5.8</td><td class='num'>76.2%</td></tr>
@@ -3166,7 +3373,7 @@
         <td class="mono"><span class="hash" title="d93c00e63136955aade471700680572611c0bfe6">d93c00e</span></td>
         <td>Jul 30 → Jul 31, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d93c00e63136955aade471700680572611c0bfe6">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-d93c00e63136955aade471700680572611c0bfe6-1785459673000" aria-label="4 Non-commute brh-driving d93c00e drives" data-target="d93c00e63136955aade471700680572611c0bfe6">
             4
           </button>
         </td>
@@ -3175,11 +3382,11 @@
         <td class="num">1m 01s</td>
         <td class="num pct">92.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-d93c00e63136955aade471700680572611c0bfe6-1785459673000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-31 11:40</td><td class='num'>46.5</td><td class='num'>91.2%</td></tr>
@@ -3213,7 +3420,7 @@
         <td class="mono"><span class="hash" title="6e2d18a8f76ed9ad4023734d83e324be54211f7d">6e2d18a</span></td>
         <td>Jul 29, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="6e2d18a8f76ed9ad4023734d83e324be54211f7d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-6e2d18a8f76ed9ad4023734d83e324be54211f7d-1785356046000" aria-label="4 Commute nightly-dev 6e2d18a drives" data-target="6e2d18a8f76ed9ad4023734d83e324be54211f7d">
             4
           </button>
         </td>
@@ -3222,11 +3429,11 @@
         <td class="num">23s</td>
         <td class="num pct">70.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-6e2d18a8f76ed9ad4023734d83e324be54211f7d-1785356046000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-29 22:03</td><td class='num'>5.8</td><td class='num'>79.0%</td></tr>
@@ -3260,7 +3467,7 @@
         <td class="mono"><span class="hash" title="6e2d18a8f76ed9ad4023734d83e324be54211f7d">6e2d18a</span></td>
         <td>Jul 29 → Jul 30, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="6e2d18a8f76ed9ad4023734d83e324be54211f7d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-6e2d18a8f76ed9ad4023734d83e324be54211f7d-1785339285000" aria-label="4 Non-commute nightly-dev 6e2d18a drives" data-target="6e2d18a8f76ed9ad4023734d83e324be54211f7d">
             4
           </button>
         </td>
@@ -3269,11 +3476,11 @@
         <td class="num">1m 05s</td>
         <td class="num pct">81.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-6e2d18a8f76ed9ad4023734d83e324be54211f7d-1785339285000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-30 10:30</td><td class='num'>61.9</td><td class='num'>88.5%</td></tr>
@@ -3308,7 +3515,7 @@
         <td class="mono"><span class="hash" title="b4c94032118a473439ec45c34ae2ce0153cc014b">b4c9403</span></td>
         <td>Jul 28, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="b4c94032118a473439ec45c34ae2ce0153cc014b">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-b4c94032118a473439ec45c34ae2ce0153cc014b-1785264744000" aria-label="3 Non-commute master b4c9403 drives" data-target="b4c94032118a473439ec45c34ae2ce0153cc014b">
             3
           </button>
         </td>
@@ -3317,11 +3524,11 @@
         <td class="num">33s</td>
         <td class="num pct">76.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-b4c94032118a473439ec45c34ae2ce0153cc014b-1785264744000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-28 13:13</td><td class='num'>12.1</td><td class='num'>78.6%</td></tr>
@@ -3355,7 +3562,7 @@
         <td class="mono"><span class="hash" title="574735edc6e1aafdc2a69395f9a32e7f5cc4b62b">574735e</span></td>
         <td>Jul 26 → Jul 28, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="574735edc6e1aafdc2a69395f9a32e7f5cc4b62b">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-574735edc6e1aafdc2a69395f9a32e7f5cc4b62b-1785100413000" aria-label="6 Non-commute get-your-hopes-up 574735e drives" data-target="574735edc6e1aafdc2a69395f9a32e7f5cc4b62b">
             6
           </button>
         </td>
@@ -3364,11 +3571,11 @@
         <td class="num">1m 13s</td>
         <td class="num pct">70.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-574735edc6e1aafdc2a69395f9a32e7f5cc4b62b-1785100413000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-28 08:46</td><td class='num'>1.9</td><td class='num'>68.8%</td></tr>
@@ -3405,7 +3612,7 @@
         <td class="mono"><span class="hash" title="a62527dc0cfc518cdd0839a3a4de9beafa9cf186">a62527d</span></td>
         <td>Jul 24 → Jul 25, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="a62527dc0cfc518cdd0839a3a4de9beafa9cf186">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-a62527dc0cfc518cdd0839a3a4de9beafa9cf186-1784941273000" aria-label="6 Non-commute dont-get-your-hopes-up-discord a62527d drives" data-target="a62527dc0cfc518cdd0839a3a4de9beafa9cf186">
             6
           </button>
         </td>
@@ -3414,11 +3621,11 @@
         <td class="num">1m 59s</td>
         <td class="num pct">80.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-a62527dc0cfc518cdd0839a3a4de9beafa9cf186-1784941273000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-25 20:36</td><td class='num'>6.3</td><td class='num'>65.5%</td></tr>
@@ -3455,7 +3662,7 @@
         <td class="mono"><span class="hash" title="e04fd3c7247c721e76aae2d02884ffa6c1790788 … ee6f374621b2ddda303d08bc03be1c40b386bc08">e04fd3c…ee6f374</span></td>
         <td>Jul 23 → Jul 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="ee6f374621b2ddda303d08bc03be1c40b386bc08">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-ee6f374621b2ddda303d08bc03be1c40b386bc08-1784829450000" aria-label="5 Non-commute master e04fd3c…ee6f374 drives" data-target="ee6f374621b2ddda303d08bc03be1c40b386bc08">
             5
           </button>
         </td>
@@ -3464,11 +3671,11 @@
         <td class="num">52s</td>
         <td class="num pct">67.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-ee6f374621b2ddda303d08bc03be1c40b386bc08-1784829450000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-24 12:39</td><td class='num'>6.6</td><td class='num'>65.7%</td></tr>
@@ -3503,7 +3710,7 @@
         <td class="mono"><span class="hash" title="37b38bf738edfb1daa6875255f581e5fc9b0a258">37b38bf</span></td>
         <td>Jul 18 → Jul 22, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="37b38bf738edfb1daa6875255f581e5fc9b0a258">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-37b38bf738edfb1daa6875255f581e5fc9b0a258-1784424061000" aria-label="14 Commute michael-rl 37b38bf drives" data-target="37b38bf738edfb1daa6875255f581e5fc9b0a258">
             14
           </button>
         </td>
@@ -3512,11 +3719,11 @@
         <td class="num">2m 43s</td>
         <td class="num pct">74.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-37b38bf738edfb1daa6875255f581e5fc9b0a258-1784424061000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-22 22:04</td><td class='num'>6.0</td><td class='num'>72.5%</td></tr>
@@ -3560,7 +3767,7 @@
         <td class="mono"><span class="hash" title="37b38bf738edfb1daa6875255f581e5fc9b0a258">37b38bf</span></td>
         <td>Jul 19 → Jul 22, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="37b38bf738edfb1daa6875255f581e5fc9b0a258">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-37b38bf738edfb1daa6875255f581e5fc9b0a258-1784476824000" aria-label="6 Non-commute michael-rl 37b38bf drives" data-target="37b38bf738edfb1daa6875255f581e5fc9b0a258">
             6
           </button>
         </td>
@@ -3569,11 +3776,11 @@
         <td class="num">3m 48s</td>
         <td class="num pct">89.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-37b38bf738edfb1daa6875255f581e5fc9b0a258-1784476824000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-22 08:04</td><td class='num'>31.2</td><td class='num'>75.5%</td></tr>
@@ -3609,7 +3816,7 @@
         <td class="mono"><span class="hash" title="80ac9b8adc83b21fa9adb75226c9020978c900cb">80ac9b8</span></td>
         <td>Jul 7 → Jul 17, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="80ac9b8adc83b21fa9adb75226c9020978c900cb">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-80ac9b8adc83b21fa9adb75226c9020978c900cb-1783454946000" aria-label="5 Commute nightly-dev 80ac9b8 drives" data-target="80ac9b8adc83b21fa9adb75226c9020978c900cb">
             5
           </button>
         </td>
@@ -3618,11 +3825,11 @@
         <td class="num">36s</td>
         <td class="num pct">72.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-80ac9b8adc83b21fa9adb75226c9020978c900cb-1783454946000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-17 18:14</td><td class='num'>6.0</td><td class='num'>68.6%</td></tr>
@@ -3657,7 +3864,7 @@
         <td class="mono"><span class="hash" title="80ac9b8adc83b21fa9adb75226c9020978c900cb">80ac9b8</span></td>
         <td>Jul 7 → Jul 17, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="80ac9b8adc83b21fa9adb75226c9020978c900cb">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-80ac9b8adc83b21fa9adb75226c9020978c900cb-1783442020000" aria-label="5 Non-commute nightly-dev 80ac9b8 drives" data-target="80ac9b8adc83b21fa9adb75226c9020978c900cb">
             5
           </button>
         </td>
@@ -3666,11 +3873,11 @@
         <td class="num">43s</td>
         <td class="num pct">91.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-80ac9b8adc83b21fa9adb75226c9020978c900cb-1783442020000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-07-17 22:28</td><td class='num'>1.6</td><td class='num'>20.8%</td></tr>
@@ -3705,7 +3912,7 @@
         <td class="mono"><span class="hash" title="2d4acf10e34c4c8e68043d60b9437f42d89ca746">2d4acf1</span></td>
         <td>Jun 28 → Jun 30, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="2d4acf10e34c4c8e68043d60b9437f42d89ca746">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-2d4acf10e34c4c8e68043d60b9437f42d89ca746-1782695820000" aria-label="10 Commute toby-rl 2d4acf1 drives" data-target="2d4acf10e34c4c8e68043d60b9437f42d89ca746">
             10
           </button>
         </td>
@@ -3714,11 +3921,11 @@
         <td class="num">1m 27s</td>
         <td class="num pct">56.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-2d4acf10e34c4c8e68043d60b9437f42d89ca746-1782695820000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-30 22:04</td><td class='num'>6.0</td><td class='num'>60.4%</td></tr>
@@ -3759,7 +3966,7 @@
         <td class="mono"><span class="hash" title="a720e61e9c9bab19b6d213c540c3346da3b500b1">a720e61</span></td>
         <td>Jun 25 → Jun 28, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="a720e61e9c9bab19b6d213c540c3346da3b500b1">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-a720e61e9c9bab19b6d213c540c3346da3b500b1-1782435487000" aria-label="12 Commute deeper_longer_better a720e61 drives" data-target="a720e61e9c9bab19b6d213c540c3346da3b500b1">
             12
           </button>
         </td>
@@ -3768,11 +3975,11 @@
         <td class="num">1m 37s</td>
         <td class="num pct">55.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-a720e61e9c9bab19b6d213c540c3346da3b500b1-1782435487000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-28 13:20</td><td class='num'>6.1</td><td class='num'>61.6%</td></tr>
@@ -3815,7 +4022,7 @@
         <td class="mono"><span class="hash" title="052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac">052acd8</span></td>
         <td>Jun 23 → Jun 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac-1782272112000" aria-label="3 Commute deep_rl3 052acd8 drives" data-target="052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac">
             3
           </button>
         </td>
@@ -3824,11 +4031,11 @@
         <td class="num">22s</td>
         <td class="num pct">57.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac-1782272112000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-24 22:34</td><td class='num'>6.0</td><td class='num'>51.6%</td></tr>
@@ -3861,7 +4068,7 @@
         <td class="mono"><span class="hash" title="052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac">052acd8</span></td>
         <td>Jun 23 → Jun 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac-1782263985000" aria-label="3 Non-commute deep_rl3 052acd8 drives" data-target="052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac">
             3
           </button>
         </td>
@@ -3870,11 +4077,11 @@
         <td class="num">5s</td>
         <td class="num pct">50.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-052acd8b74b21d9c78ba9c911ee7a0a1fcff2eac-1782263985000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-24 18:17</td><td class='num'>5.9</td><td class='num'>48.1%</td></tr>
@@ -3908,7 +4115,7 @@
         <td class="mono"><span class="hash" title="0240a62fd96c8b053304d358df32523cc2bc527f … 288aa60bf4a16e763aace01276d50a956f6fca1e">0240a62…288aa60</span></td>
         <td>Jun 15 → Jun 23, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="288aa60bf4a16e763aace01276d50a956f6fca1e">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-288aa60bf4a16e763aace01276d50a956f6fca1e-1781566929000" aria-label="18 Non-commute master 0240a62…288aa60 drives" data-target="288aa60bf4a16e763aace01276d50a956f6fca1e">
             18
           </button>
         </td>
@@ -3917,11 +4124,11 @@
         <td class="num">3m 56s</td>
         <td class="num pct">83.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-288aa60bf4a16e763aace01276d50a956f6fca1e-1781566929000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-23 11:13</td><td class='num'>31.2</td><td class='num'>73.3%</td></tr>
@@ -3969,7 +4176,7 @@
         <td class="mono"><span class="hash" title="fafcee04f43a94194c886d7914ec25c6f7bb3ac9 … 37eda06c95cf808770ad7b3a2ae30d1eae1b12c0">fafcee0…37eda06</span></td>
         <td>Jun 15 → Jun 22, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="37eda06c95cf808770ad7b3a2ae30d1eae1b12c0">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-37eda06c95cf808770ad7b3a2ae30d1eae1b12c0-1781555986000" aria-label="16 Commute master fafcee0…37eda06 drives" data-target="37eda06c95cf808770ad7b3a2ae30d1eae1b12c0">
             16
           </button>
         </td>
@@ -3978,11 +4185,11 @@
         <td class="num">3m 07s</td>
         <td class="num pct">66.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-37eda06c95cf808770ad7b3a2ae30d1eae1b12c0-1781555986000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-22 22:34</td><td class='num'>6.0</td><td class='num'>61.8%</td></tr>
@@ -4029,7 +4236,7 @@
         <td class="mono"><span class="hash" title="5b3d5f74ed6606fcc280f5e79695d846fcedc48d">5b3d5f7</span></td>
         <td>Jun 4 → Jun 14, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="5b3d5f74ed6606fcc280f5e79695d846fcedc48d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-5b3d5f74ed6606fcc280f5e79695d846fcedc48d-1780605359000" aria-label="22 Commute nightly-dev 5b3d5f7 drives" data-target="5b3d5f74ed6606fcc280f5e79695d846fcedc48d">
             22
           </button>
         </td>
@@ -4038,11 +4245,11 @@
         <td class="num">5m 00s</td>
         <td class="num pct">67.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-5b3d5f74ed6606fcc280f5e79695d846fcedc48d-1780605359000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-14 22:33</td><td class='num'>6.3</td><td class='num'>64.1%</td></tr>
@@ -4094,7 +4301,7 @@
         <td class="mono"><span class="hash" title="5b3d5f74ed6606fcc280f5e79695d846fcedc48d">5b3d5f7</span></td>
         <td>Jun 5 → Jun 13, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="5b3d5f74ed6606fcc280f5e79695d846fcedc48d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-5b3d5f74ed6606fcc280f5e79695d846fcedc48d-1780675689000" aria-label="11 Non-commute nightly-dev 5b3d5f7 drives" data-target="5b3d5f74ed6606fcc280f5e79695d846fcedc48d">
             11
           </button>
         </td>
@@ -4103,11 +4310,11 @@
         <td class="num">2m 43s</td>
         <td class="num pct">85.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-5b3d5f74ed6606fcc280f5e79695d846fcedc48d-1780675689000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-13 18:00</td><td class='num'>6.0</td><td class='num'>70.9%</td></tr>
@@ -4148,7 +4355,7 @@
         <td class="mono"><span class="hash" title="3d1b1095d4356fd4565aa8e53f69323dfc7dfa06">3d1b109</span></td>
         <td>Jun 3, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="3d1b1095d4356fd4565aa8e53f69323dfc7dfa06">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-3d1b1095d4356fd4565aa8e53f69323dfc7dfa06-1780518963000" aria-label="4 Commute op_model16_deep 3d1b109 drives" data-target="3d1b1095d4356fd4565aa8e53f69323dfc7dfa06">
             4
           </button>
         </td>
@@ -4157,11 +4364,11 @@
         <td class="num">39s</td>
         <td class="num pct">75.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-3d1b1095d4356fd4565aa8e53f69323dfc7dfa06-1780518963000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-03 22:35</td><td class='num'>6.5</td><td class='num'>74.3%</td></tr>
@@ -4196,7 +4403,7 @@
         <td class="mono"><span class="hash" title="bc2b0d8272f47432727f0df7861d12da08ef7afd">bc2b0d8</span></td>
         <td>Jun 1, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="bc2b0d8272f47432727f0df7861d12da08ef7afd">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-bc2b0d8272f47432727f0df7861d12da08ef7afd-1780346703000" aria-label="4 Commute nightly-dev bc2b0d8 drives" data-target="bc2b0d8272f47432727f0df7861d12da08ef7afd">
             4
           </button>
         </td>
@@ -4205,11 +4412,11 @@
         <td class="num">55s</td>
         <td class="num pct">67.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-bc2b0d8272f47432727f0df7861d12da08ef7afd-1780346703000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-06-01 22:38</td><td class='num'>6.0</td><td class='num'>79.7%</td></tr>
@@ -4244,7 +4451,7 @@
         <td class="mono"><span class="hash" title="3452e878a77ec17efd9deb3ae5ec8a4e86d91706">3452e87</span></td>
         <td>May 30 → May 31, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="3452e878a77ec17efd9deb3ae5ec8a4e86d91706">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-3452e878a77ec17efd9deb3ae5ec8a4e86d91706-1780173075000" aria-label="4 Commute nightly-dev 3452e87 drives" data-target="3452e878a77ec17efd9deb3ae5ec8a4e86d91706">
             4
           </button>
         </td>
@@ -4253,11 +4460,11 @@
         <td class="num">52s</td>
         <td class="num pct">71.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-3452e878a77ec17efd9deb3ae5ec8a4e86d91706-1780173075000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-31 22:34</td><td class='num'>6.0</td><td class='num'>74.5%</td></tr>
@@ -4293,7 +4500,7 @@
         <td class="mono"><span class="hash" title="4c4899f4b2bc0c49e00d0fff4427aab920d6ac1c">4c4899f</span></td>
         <td>May 30, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="4c4899f4b2bc0c49e00d0fff4427aab920d6ac1c">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-4c4899f4b2bc0c49e00d0fff4427aab920d6ac1c-1780149941000" aria-label="3 Non-commute deep_rl 4c4899f drives" data-target="4c4899f4b2bc0c49e00d0fff4427aab920d6ac1c">
             3
           </button>
         </td>
@@ -4302,11 +4509,11 @@
         <td class="num">40s</td>
         <td class="num pct">86.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-4c4899f4b2bc0c49e00d0fff4427aab920d6ac1c-1780149941000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-30 11:40</td><td class='num'>46.5</td><td class='num'>87.8%</td></tr>
@@ -4339,7 +4546,7 @@
         <td class="mono"><span class="hash" title="bb23eb3d7cc29d4b55d9092bfa55137278846b1b">bb23eb3</span></td>
         <td>May 26 → May 29, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="bb23eb3d7cc29d4b55d9092bfa55137278846b1b">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-bb23eb3d7cc29d4b55d9092bfa55137278846b1b-1779844591000" aria-label="14 Commute deep_rl bb23eb3 drives" data-target="bb23eb3d7cc29d4b55d9092bfa55137278846b1b">
             14
           </button>
         </td>
@@ -4348,11 +4555,11 @@
         <td class="num">1m 44s</td>
         <td class="num pct">64.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-bb23eb3d7cc29d4b55d9092bfa55137278846b1b-1779844591000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-29 22:36</td><td class='num'>5.9</td><td class='num'>61.9%</td></tr>
@@ -4397,7 +4604,7 @@
         <td class="mono"><span class="hash" title="52e182611d3f150ec620a7b9d08ddcb4322ab17b … ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27">52e1826…ccac1e2</span></td>
         <td>May 20 → May 26, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27-1779308706000" aria-label="11 Commute master 52e1826…ccac1e2 drives" data-target="ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27">
             11
           </button>
         </td>
@@ -4406,11 +4613,11 @@
         <td class="num">2m 03s</td>
         <td class="num pct">66.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27-1779308706000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-26 17:55</td><td class='num'>5.9</td><td class='num'>57.6%</td></tr>
@@ -4451,7 +4658,7 @@
         <td class="mono"><span class="hash" title="52e182611d3f150ec620a7b9d08ddcb4322ab17b … ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27">52e1826…ccac1e2</span></td>
         <td>May 21 → May 26, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27-1779393814000" aria-label="9 Non-commute master 52e1826…ccac1e2 drives" data-target="ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27">
             9
           </button>
         </td>
@@ -4460,11 +4667,11 @@
         <td class="num">2m 30s</td>
         <td class="num pct">79.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-ccac1e28ded67e9e006cebbc3ebb7f53ca92aa27-1779393814000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-26 13:45</td><td class='num'>5.2</td><td class='num'>72.1%</td></tr>
@@ -4503,7 +4710,7 @@
         <td class="mono"><span class="hash" title="ca04b70d0a7b1db2313106c0067b28ea8b7536e6 … 6941a913a39ebff27489063a1bd6bde66f208459">ca04b70…6941a91</span></td>
         <td>Apr 22 → May 19, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="6941a913a39ebff27489063a1bd6bde66f208459">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-6941a913a39ebff27489063a1bd6bde66f208459-1776922490000" aria-label="22 Commute master ca04b70…6941a91 drives" data-target="6941a913a39ebff27489063a1bd6bde66f208459">
             22
           </button>
         </td>
@@ -4512,11 +4719,11 @@
         <td class="num">4m 38s</td>
         <td class="num pct">71.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-6941a913a39ebff27489063a1bd6bde66f208459-1776922490000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-19 22:37</td><td class='num'>6.0</td><td class='num'>76.5%</td></tr>
@@ -4568,7 +4775,7 @@
         <td class="mono"><span class="hash" title="ca04b70d0a7b1db2313106c0067b28ea8b7536e6 … 6941a913a39ebff27489063a1bd6bde66f208459">ca04b70…6941a91</span></td>
         <td>Apr 22 → May 19, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="6941a913a39ebff27489063a1bd6bde66f208459">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-6941a913a39ebff27489063a1bd6bde66f208459-1776889338000" aria-label="32 Non-commute master ca04b70…6941a91 drives" data-target="6941a913a39ebff27489063a1bd6bde66f208459">
             32
           </button>
         </td>
@@ -4577,11 +4784,11 @@
         <td class="num">6m 14s</td>
         <td class="num pct">76.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-6941a913a39ebff27489063a1bd6bde66f208459-1776889338000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-19 18:16</td><td class='num'>6.0</td><td class='num'>67.7%</td></tr>
@@ -4643,7 +4850,7 @@
         <td class="mono"><span class="hash" title="d238a1ccc4d72a9165d9483ea8bd84d218ad8f00">d238a1c</span></td>
         <td>May 5 → May 8, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d238a1ccc4d72a9165d9483ea8bd84d218ad8f00">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-d238a1ccc4d72a9165d9483ea8bd84d218ad8f00-1778045678000" aria-label="7 Commute nightly-dev d238a1c drives" data-target="d238a1ccc4d72a9165d9483ea8bd84d218ad8f00">
             7
           </button>
         </td>
@@ -4652,11 +4859,11 @@
         <td class="num">1m 06s</td>
         <td class="num pct">74.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-d238a1ccc4d72a9165d9483ea8bd84d218ad8f00-1778045678000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-08 22:34</td><td class='num'>6.0</td><td class='num'>76.9%</td></tr>
@@ -4693,7 +4900,7 @@
         <td class="mono"><span class="hash" title="d238a1ccc4d72a9165d9483ea8bd84d218ad8f00">d238a1c</span></td>
         <td>May 5 → May 6, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d238a1ccc4d72a9165d9483ea8bd84d218ad8f00">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-d238a1ccc4d72a9165d9483ea8bd84d218ad8f00-1778030211000" aria-label="3 Non-commute nightly-dev d238a1c drives" data-target="d238a1ccc4d72a9165d9483ea8bd84d218ad8f00">
             3
           </button>
         </td>
@@ -4702,11 +4909,11 @@
         <td class="num">1m 22s</td>
         <td class="num pct">91.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-d238a1ccc4d72a9165d9483ea8bd84d218ad8f00-1778030211000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-06 10:37</td><td class='num'>62.2</td><td class='num'>92.6%</td></tr>
@@ -4739,7 +4946,7 @@
         <td class="mono"><span class="hash" title="9757bf109e0673eb7481246d7dad91b3a70b51e9">9757bf1</span></td>
         <td>May 7, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="9757bf109e0673eb7481246d7dad91b3a70b51e9">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-9757bf109e0673eb7481246d7dad91b3a70b51e9-1778201623000" aria-label="3 Commute op11 9757bf1 drives" data-target="9757bf109e0673eb7481246d7dad91b3a70b51e9">
             3
           </button>
         </td>
@@ -4748,11 +4955,11 @@
         <td class="num">48s</td>
         <td class="num pct">70.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-9757bf109e0673eb7481246d7dad91b3a70b51e9-1778201623000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-07 22:33</td><td class='num'>6.0</td><td class='num'>77.1%</td></tr>
@@ -4785,7 +4992,7 @@
         <td class="mono"><span class="hash" title="9757bf109e0673eb7481246d7dad91b3a70b51e9">9757bf1</span></td>
         <td>May 7 → May 8, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="9757bf109e0673eb7481246d7dad91b3a70b51e9">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-9757bf109e0673eb7481246d7dad91b3a70b51e9-1778164422000" aria-label="3 Non-commute op11 9757bf1 drives" data-target="9757bf109e0673eb7481246d7dad91b3a70b51e9">
             3
           </button>
         </td>
@@ -4794,11 +5001,11 @@
         <td class="num">1m 04s</td>
         <td class="num pct">65.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-9757bf109e0673eb7481246d7dad91b3a70b51e9-1778164422000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-08 08:44</td><td class='num'>15.5</td><td class='num'>75.7%</td></tr>
@@ -4831,7 +5038,7 @@
         <td class="mono"><span class="hash" title="ab43fd1369995784ab5545b02f293a83fe9d8001">ab43fd1</span></td>
         <td>May 4 → May 5, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="ab43fd1369995784ab5545b02f293a83fe9d8001">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-ab43fd1369995784ab5545b02f293a83fe9d8001-1777926186000" aria-label="3 Commute nightly-dev ab43fd1 drives" data-target="ab43fd1369995784ab5545b02f293a83fe9d8001">
             3
           </button>
         </td>
@@ -4840,11 +5047,11 @@
         <td class="num">22s</td>
         <td class="num pct">66.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-ab43fd1369995784ab5545b02f293a83fe9d8001-1777926186000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-05-05 13:35</td><td class='num'>6.1</td><td class='num'>70.2%</td></tr>
@@ -4878,7 +5085,7 @@
         <td class="mono"><span class="hash" title="13ea74bcb4663a0ccf6d7aec9a923662e3c87a4c">13ea74b</span></td>
         <td>Apr 27, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="13ea74bcb4663a0ccf6d7aec9a923662e3c87a4c">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-13ea74bcb4663a0ccf6d7aec9a923662e3c87a4c-1777319786000" aria-label="4 Commute nightly-dev 13ea74b drives" data-target="13ea74bcb4663a0ccf6d7aec9a923662e3c87a4c">
             4
           </button>
         </td>
@@ -4887,11 +5094,11 @@
         <td class="num">49s</td>
         <td class="num pct">67.7%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-13ea74bcb4663a0ccf6d7aec9a923662e3c87a4c-1777319786000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-04-27 22:34</td><td class='num'>5.9</td><td class='num'>74.5%</td></tr>
@@ -4926,7 +5133,7 @@
         <td class="mono"><span class="hash" title="5cff68d1ae891b8297fa314f4ddae87cedc6ad13">5cff68d</span></td>
         <td>Apr 18 → Apr 20, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="5cff68d1ae891b8297fa314f4ddae87cedc6ad13">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-5cff68d1ae891b8297fa314f4ddae87cedc6ad13-1776544850000" aria-label="6 Commute mpc-lead-trajectory 5cff68d drives" data-target="5cff68d1ae891b8297fa314f4ddae87cedc6ad13">
             6
           </button>
         </td>
@@ -4935,11 +5142,11 @@
         <td class="num">1m 34s</td>
         <td class="num pct">74.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-5cff68d1ae891b8297fa314f4ddae87cedc6ad13-1776544850000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-04-20 22:34</td><td class='num'>5.9</td><td class='num'>71.0%</td></tr>
@@ -4976,7 +5183,7 @@
         <td class="mono"><span class="hash" title="810db6c653dc7cbce180b96d921555f055de73a2">810db6c</span></td>
         <td>Apr 15 → Apr 17, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="810db6c653dc7cbce180b96d921555f055de73a2">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-810db6c653dc7cbce180b96d921555f055de73a2-1776284842000" aria-label="9 Commute mpc-lead-trajectory 810db6c drives" data-target="810db6c653dc7cbce180b96d921555f055de73a2">
             9
           </button>
         </td>
@@ -4985,11 +5192,11 @@
         <td class="num">2m 06s</td>
         <td class="num pct">71.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-810db6c653dc7cbce180b96d921555f055de73a2-1776284842000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-04-17 22:35</td><td class='num'>5.9</td><td class='num'>70.8%</td></tr>
@@ -5028,7 +5235,7 @@
         <td class="mono"><span class="hash" title="810db6c653dc7cbce180b96d921555f055de73a2">810db6c</span></td>
         <td>Apr 15 → Apr 16, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="810db6c653dc7cbce180b96d921555f055de73a2">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-810db6c653dc7cbce180b96d921555f055de73a2-1776276802000" aria-label="6 Non-commute mpc-lead-trajectory 810db6c drives" data-target="810db6c653dc7cbce180b96d921555f055de73a2">
             6
           </button>
         </td>
@@ -5037,11 +5244,11 @@
         <td class="num">1m 11s</td>
         <td class="num pct">60.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-810db6c653dc7cbce180b96d921555f055de73a2-1776276802000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-04-16 22:52</td><td class='num'>1.2</td><td class='num'>28.5%</td></tr>
@@ -5077,7 +5284,7 @@
         <td class="mono"><span class="hash" title="052692b25d63c5ddda276b5c2271383b6aff129f … f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091">052692b…f83b749</span></td>
         <td>Apr 3 → Apr 14, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091-1775246344000" aria-label="24 Commute master 052692b…f83b749 drives" data-target="f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091">
             24
           </button>
         </td>
@@ -5086,11 +5293,11 @@
         <td class="num">3m 20s</td>
         <td class="num pct">62.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091-1775246344000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-04-14 22:34</td><td class='num'>7.4</td><td class='num'>71.1%</td></tr>
@@ -5146,7 +5353,7 @@
         <td class="mono"><span class="hash" title="310ba9d2c01eccf127f3005037bd98e717b616ad … f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091">310ba9d…f83b749</span></td>
         <td>Apr 4 → Apr 14, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091-1775351313000" aria-label="17 Non-commute master 310ba9d…f83b749 drives" data-target="f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091">
             17
           </button>
         </td>
@@ -5155,11 +5362,11 @@
         <td class="num">3m 28s</td>
         <td class="num pct">83.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-f83b749ec2ecd93bb4f1ceb7daafcfeefe4d3091-1775351313000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-04-14 11:47</td><td class='num'>2.6</td><td class='num'>41.3%</td></tr>
@@ -5206,7 +5413,7 @@
         <td class="mono"><span class="hash" title="12f1be19ccff662ebaba6b0337e9cf43d34d54db … 5dcaf3bef877a5ddc9fa7f89f185624b81a82ab7">12f1be1…5dcaf3b</span></td>
         <td>Mar 25 → Apr 1, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="5dcaf3bef877a5ddc9fa7f89f185624b81a82ab7">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-5dcaf3bef877a5ddc9fa7f89f185624b81a82ab7-1774471286000" aria-label="26 Commute master 12f1be1…5dcaf3b drives" data-target="5dcaf3bef877a5ddc9fa7f89f185624b81a82ab7">
             26
           </button>
         </td>
@@ -5215,11 +5422,11 @@
         <td class="num">4m 58s</td>
         <td class="num pct">63.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-5dcaf3bef877a5ddc9fa7f89f185624b81a82ab7-1774471286000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-04-01 22:37</td><td class='num'>6.0</td><td class='num'>71.4%</td></tr>
@@ -5277,7 +5484,7 @@
         <td class="mono"><span class="hash" title="b706673e1cf3ed61a928e6eb68bf8d663904a5de … 8badc7d8133497f8b89e57e1e3afae454bb4f32f">b706673…8badc7d</span></td>
         <td>Mar 27 → Mar 30, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="8badc7d8133497f8b89e57e1e3afae454bb4f32f">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-8badc7d8133497f8b89e57e1e3afae454bb4f32f-1774616363000" aria-label="9 Non-commute master b706673…8badc7d drives" data-target="8badc7d8133497f8b89e57e1e3afae454bb4f32f">
             9
           </button>
         </td>
@@ -5286,11 +5493,11 @@
         <td class="num">1m 16s</td>
         <td class="num pct">87.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-8badc7d8133497f8b89e57e1e3afae454bb4f32f-1774616363000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-03-30 08:52</td><td class='num'>1.1</td><td class='num'>22.8%</td></tr>
@@ -5329,7 +5536,7 @@
         <td class="mono"><span class="hash" title="0ce28803eccb443a4f90eceaaf1037776366293a … 1d48cbdffa6392aaf20f4e5c8883fd6644317591">0ce2880…1d48cbd</span></td>
         <td>Feb 7 → Mar 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="1d48cbdffa6392aaf20f4e5c8883fd6644317591">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-1d48cbdffa6392aaf20f4e5c8883fd6644317591-1770499298000" aria-label="80 Commute master 0ce2880…1d48cbd drives" data-target="1d48cbdffa6392aaf20f4e5c8883fd6644317591">
             80
           </button>
         </td>
@@ -5338,11 +5545,11 @@
         <td class="num">12m 59s</td>
         <td class="num pct">65.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-1d48cbdffa6392aaf20f4e5c8883fd6644317591-1770499298000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-03-24 22:34</td><td class='num'>6.0</td><td class='num'>74.8%</td></tr>
@@ -5454,7 +5661,7 @@
         <td class="mono"><span class="hash" title="0ce28803eccb443a4f90eceaaf1037776366293a … 7fae59167e6c156fb4a378501b1e0a20cf1e8b6c">0ce2880…7fae591</span></td>
         <td>Feb 7 → Mar 21, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="7fae59167e6c156fb4a378501b1e0a20cf1e8b6c">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-7fae59167e6c156fb4a378501b1e0a20cf1e8b6c-1770516309000" aria-label="80 Non-commute master 0ce2880…7fae591 drives" data-target="7fae59167e6c156fb4a378501b1e0a20cf1e8b6c">
             80
           </button>
         </td>
@@ -5463,11 +5670,11 @@
         <td class="num">12m 52s</td>
         <td class="num pct">77.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-7fae59167e6c156fb4a378501b1e0a20cf1e8b6c-1770516309000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-03-21 17:09</td><td class='num'>103.9</td><td class='num'>89.3%</td></tr>
@@ -5577,7 +5784,7 @@
         <td class="mono"><span class="hash" title="db3df61c34cc8280e81f3204f58454bf3393a743">db3df61</span></td>
         <td>Feb 2 → Feb 6, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="db3df61c34cc8280e81f3204f58454bf3393a743">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-db3df61c34cc8280e81f3204f58454bf3393a743-1770069187000" aria-label="9 Commute nightly-dev db3df61 drives" data-target="db3df61c34cc8280e81f3204f58454bf3393a743">
             9
           </button>
         </td>
@@ -5586,11 +5793,11 @@
         <td class="num">1m 42s</td>
         <td class="num pct">65.8%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-db3df61c34cc8280e81f3204f58454bf3393a743-1770069187000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-02-06 22:36</td><td class='num'>6.0</td><td class='num'>64.1%</td></tr>
@@ -5629,7 +5836,7 @@
         <td class="mono"><span class="hash" title="db3df61c34cc8280e81f3204f58454bf3393a743">db3df61</span></td>
         <td>Jan 31 → Feb 6, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="db3df61c34cc8280e81f3204f58454bf3393a743">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-db3df61c34cc8280e81f3204f58454bf3393a743-1769914499000" aria-label="15 Non-commute nightly-dev db3df61 drives" data-target="db3df61c34cc8280e81f3204f58454bf3393a743">
             15
           </button>
         </td>
@@ -5638,11 +5845,11 @@
         <td class="num">3m 46s</td>
         <td class="num pct">73.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-db3df61c34cc8280e81f3204f58454bf3393a743-1769914499000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-02-06 12:46</td><td class='num'>1.4</td><td class='num'>31.4%</td></tr>
@@ -5688,7 +5895,7 @@
         <td class="mono"><span class="hash" title="32f0a2cbbc0f39b23105c906ff0d77bc4a746c7f">32f0a2c</span></td>
         <td>Jan 31, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="32f0a2cbbc0f39b23105c906ff0d77bc4a746c7f">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-32f0a2cbbc0f39b23105c906ff0d77bc4a746c7f-1769886963000" aria-label="4 Non-commute nightly-dev 32f0a2c drives" data-target="32f0a2cbbc0f39b23105c906ff0d77bc4a746c7f">
             4
           </button>
         </td>
@@ -5697,11 +5904,11 @@
         <td class="num">42s</td>
         <td class="num pct">71.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-32f0a2cbbc0f39b23105c906ff0d77bc4a746c7f-1769886963000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-31 14:35</td><td class='num'>1.6</td><td class='num'>27.6%</td></tr>
@@ -5735,7 +5942,7 @@
         <td class="mono"><span class="hash" title="d849d6f1d7a7c380038a9e7e72df70a125fb7b03">d849d6f</span></td>
         <td>Jan 28 → Jan 29, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="d849d6f1d7a7c380038a9e7e72df70a125fb7b03">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-d849d6f1d7a7c380038a9e7e72df70a125fb7b03-1769627904000" aria-label="6 Commute nightly-dev d849d6f drives" data-target="d849d6f1d7a7c380038a9e7e72df70a125fb7b03">
             6
           </button>
         </td>
@@ -5744,11 +5951,11 @@
         <td class="num">1m 07s</td>
         <td class="num pct">69.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-d849d6f1d7a7c380038a9e7e72df70a125fb7b03-1769627904000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-29 22:35</td><td class='num'>5.9</td><td class='num'>75.0%</td></tr>
@@ -5785,7 +5992,7 @@
         <td class="mono"><span class="hash" title="de024fd4a7f7d92a825dbbf614078d123c2fc25c">de024fd</span></td>
         <td>Jan 25 → Jan 26, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="de024fd4a7f7d92a825dbbf614078d123c2fc25c">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-de024fd4a7f7d92a825dbbf614078d123c2fc25c-1769376898000" aria-label="3 Commute nightly-dev de024fd drives" data-target="de024fd4a7f7d92a825dbbf614078d123c2fc25c">
             3
           </button>
         </td>
@@ -5794,11 +6001,11 @@
         <td class="num">20s</td>
         <td class="num pct">75.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-de024fd4a7f7d92a825dbbf614078d123c2fc25c-1769376898000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-26 22:35</td><td class='num'>5.9</td><td class='num'>77.6%</td></tr>
@@ -5833,7 +6040,7 @@
         <td class="mono"><span class="hash" title="560ed80123caa15ee9a7f81ecd57f05815ba857e">560ed80</span></td>
         <td>Jan 24, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="560ed80123caa15ee9a7f81ecd57f05815ba857e">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-560ed80123caa15ee9a7f81ecd57f05815ba857e-1769269346000" aria-label="4 Non-commute nightly-dev 560ed80 drives" data-target="560ed80123caa15ee9a7f81ecd57f05815ba857e">
             4
           </button>
         </td>
@@ -5842,11 +6049,11 @@
         <td class="num">49s</td>
         <td class="num pct">79.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-560ed80123caa15ee9a7f81ecd57f05815ba857e-1769269346000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-24 22:38</td><td class='num'>5.7</td><td class='num'>83.4%</td></tr>
@@ -5880,7 +6087,7 @@
         <td class="mono"><span class="hash" title="bc979ea6aa858a811b8ecb75485577ecf10f251d">bc979ea</span></td>
         <td>Jan 21 → Jan 22, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="bc979ea6aa858a811b8ecb75485577ecf10f251d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-bc979ea6aa858a811b8ecb75485577ecf10f251d-1769030798000" aria-label="4 Commute nightly-dev bc979ea drives" data-target="bc979ea6aa858a811b8ecb75485577ecf10f251d">
             4
           </button>
         </td>
@@ -5889,11 +6096,11 @@
         <td class="num">35s</td>
         <td class="num pct">72.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-bc979ea6aa858a811b8ecb75485577ecf10f251d-1769030798000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-22 22:39</td><td class='num'>5.9</td><td class='num'>76.8%</td></tr>
@@ -5927,7 +6134,7 @@
         <td class="mono"><span class="hash" title="bc979ea6aa858a811b8ecb75485577ecf10f251d">bc979ea</span></td>
         <td>Jan 22, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="bc979ea6aa858a811b8ecb75485577ecf10f251d">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-bc979ea6aa858a811b8ecb75485577ecf10f251d-1769101281000" aria-label="3 Non-commute nightly-dev bc979ea drives" data-target="bc979ea6aa858a811b8ecb75485577ecf10f251d">
             3
           </button>
         </td>
@@ -5936,11 +6143,11 @@
         <td class="num">8s</td>
         <td class="num pct">58.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-bc979ea6aa858a811b8ecb75485577ecf10f251d-1769101281000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-22 11:58</td><td class='num'>7.4</td><td class='num'>70.5%</td></tr>
@@ -5973,7 +6180,7 @@
         <td class="mono"><span class="hash" title="7e3fd7a63c5a09c3fabe108b1b62bba3cf684878">7e3fd7a</span></td>
         <td>Jan 14 → Jan 19, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="7e3fd7a63c5a09c3fabe108b1b62bba3cf684878">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-7e3fd7a63c5a09c3fabe108b1b62bba3cf684878-1768426333000" aria-label="9 Commute wmi_driving 7e3fd7a drives" data-target="7e3fd7a63c5a09c3fabe108b1b62bba3cf684878">
             9
           </button>
         </td>
@@ -5982,11 +6189,11 @@
         <td class="num">1m 11s</td>
         <td class="num pct">73.4%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-7e3fd7a63c5a09c3fabe108b1b62bba3cf684878-1768426333000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-19 11:25</td><td class='num'>6.0</td><td class='num'>72.9%</td></tr>
@@ -6025,7 +6232,7 @@
         <td class="mono"><span class="hash" title="7e3fd7a63c5a09c3fabe108b1b62bba3cf684878">7e3fd7a</span></td>
         <td>Jan 14 → Jan 19, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="7e3fd7a63c5a09c3fabe108b1b62bba3cf684878">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-7e3fd7a63c5a09c3fabe108b1b62bba3cf684878-1768442206000" aria-label="10 Non-commute wmi_driving 7e3fd7a drives" data-target="7e3fd7a63c5a09c3fabe108b1b62bba3cf684878">
             10
           </button>
         </td>
@@ -6034,11 +6241,11 @@
         <td class="num">1m 16s</td>
         <td class="num pct">65.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-7e3fd7a63c5a09c3fabe108b1b62bba3cf684878-1768442206000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-19 22:34</td><td class='num'>5.8</td><td class='num'>83.1%</td></tr>
@@ -6079,7 +6286,7 @@
         <td class="mono"><span class="hash" title="15d3a166f725725697e670cae3b5087624a42bf6">15d3a16</span></td>
         <td>Jan 10 → Jan 11, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="15d3a166f725725697e670cae3b5087624a42bf6">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-15d3a166f725725697e670cae3b5087624a42bf6-1768081258000" aria-label="4 Non-commute master 15d3a16 drives" data-target="15d3a166f725725697e670cae3b5087624a42bf6">
             4
           </button>
         </td>
@@ -6088,11 +6295,11 @@
         <td class="num">54s</td>
         <td class="num pct">71.5%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-15d3a166f725725697e670cae3b5087624a42bf6-1768081258000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-11 14:07</td><td class='num'>13.4</td><td class='num'>56.2%</td></tr>
@@ -6126,7 +6333,7 @@
         <td class="mono"><span class="hash" title="c693bc1247e5c5f066262a1790cca4229c1e98a1">c693bc1</span></td>
         <td>Jan 7 → Jan 9, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="c693bc1247e5c5f066262a1790cca4229c1e98a1">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-c693bc1247e5c5f066262a1790cca4229c1e98a1-1767821047000" aria-label="5 Commute nightly-dev c693bc1 drives" data-target="c693bc1247e5c5f066262a1790cca4229c1e98a1">
             5
           </button>
         </td>
@@ -6135,11 +6342,11 @@
         <td class="num">2m 51s</td>
         <td class="num pct">67.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-c693bc1247e5c5f066262a1790cca4229c1e98a1-1767821047000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-09 19:54</td><td class='num'>5.9</td><td class='num'>51.4%</td></tr>
@@ -6174,7 +6381,7 @@
         <td class="mono"><span class="hash" title="c693bc1247e5c5f066262a1790cca4229c1e98a1">c693bc1</span></td>
         <td>Jan 6 → Jan 9, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="c693bc1247e5c5f066262a1790cca4229c1e98a1">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-c693bc1247e5c5f066262a1790cca4229c1e98a1-1767735282000" aria-label="5 Non-commute nightly-dev c693bc1 drives" data-target="c693bc1247e5c5f066262a1790cca4229c1e98a1">
             5
           </button>
         </td>
@@ -6183,11 +6390,11 @@
         <td class="num">48s</td>
         <td class="num pct">66.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-c693bc1247e5c5f066262a1790cca4229c1e98a1-1767735282000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-09 13:24</td><td class='num'>6.4</td><td class='num'>71.7%</td></tr>
@@ -6223,7 +6430,7 @@
         <td class="mono"><span class="hash" title="f62177a8274ac75b82011d1a7ae57f8458c85091">f62177a</span></td>
         <td>Jan 3 → Jan 4, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="f62177a8274ac75b82011d1a7ae57f8458c85091">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-f62177a8274ac75b82011d1a7ae57f8458c85091-1767460768000" aria-label="6 Non-commute nightly-dev f62177a drives" data-target="f62177a8274ac75b82011d1a7ae57f8458c85091">
             6
           </button>
         </td>
@@ -6232,11 +6439,11 @@
         <td class="num">1m 21s</td>
         <td class="num pct">59.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-f62177a8274ac75b82011d1a7ae57f8458c85091-1767460768000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-04 15:13</td><td class='num'>17.9</td><td class='num'>75.9%</td></tr>
@@ -6273,7 +6480,7 @@
         <td class="mono"><span class="hash" title="84b1f363e42293104b4d56ed5b07f549fce381cf">84b1f36</span></td>
         <td>Jan 1 → Jan 2, 2026</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="84b1f363e42293104b4d56ed5b07f549fce381cf">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-84b1f363e42293104b4d56ed5b07f549fce381cf-1767297545000" aria-label="6 Non-commute nightly-dev 84b1f36 drives" data-target="84b1f363e42293104b4d56ed5b07f549fce381cf">
             6
           </button>
         </td>
@@ -6282,11 +6489,11 @@
         <td class="num">36s</td>
         <td class="num pct">34.3%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-84b1f363e42293104b4d56ed5b07f549fce381cf-1767297545000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2026-01-02 22:35</td><td class='num'>5.8</td><td class='num'>68.5%</td></tr>
@@ -6323,7 +6530,7 @@
         <td class="mono"><span class="hash" title="63c9a85c6a15785d9c5182c54b770b4822cfc435">63c9a85</span></td>
         <td>Dec 29 → Dec 31, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="63c9a85c6a15785d9c5182c54b770b4822cfc435">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-63c9a85c6a15785d9c5182c54b770b4822cfc435-1767030607000" aria-label="6 Non-commute nightly-dev 63c9a85 drives" data-target="63c9a85c6a15785d9c5182c54b770b4822cfc435">
             6
           </button>
         </td>
@@ -6332,11 +6539,11 @@
         <td class="num">51s</td>
         <td class="num pct">85.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-63c9a85c6a15785d9c5182c54b770b4822cfc435-1767030607000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-31 00:42</td><td class='num'>103.2</td><td class='num'>94.4%</td></tr>
@@ -6372,7 +6579,7 @@
         <td class="mono"><span class="hash" title="3f1f7ad89c785070ffac84a3e19cd6d07f16859a">3f1f7ad</span></td>
         <td>Dec 26 → Dec 27, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="3f1f7ad89c785070ffac84a3e19cd6d07f16859a">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-3f1f7ad89c785070ffac84a3e19cd6d07f16859a-1766784893000" aria-label="3 Commute nightly-dev 3f1f7ad drives" data-target="3f1f7ad89c785070ffac84a3e19cd6d07f16859a">
             3
           </button>
         </td>
@@ -6381,11 +6588,11 @@
         <td class="num">48s</td>
         <td class="num pct">75.0%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-3f1f7ad89c785070ffac84a3e19cd6d07f16859a-1766784893000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-27 22:33</td><td class='num'>5.8</td><td class='num'>80.1%</td></tr>
@@ -6418,7 +6625,7 @@
         <td class="mono"><span class="hash" title="3f1f7ad89c785070ffac84a3e19cd6d07f16859a">3f1f7ad</span></td>
         <td>Dec 26, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="3f1f7ad89c785070ffac84a3e19cd6d07f16859a">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-3f1f7ad89c785070ffac84a3e19cd6d07f16859a-1766772031000" aria-label="6 Non-commute nightly-dev 3f1f7ad drives" data-target="3f1f7ad89c785070ffac84a3e19cd6d07f16859a">
             6
           </button>
         </td>
@@ -6427,11 +6634,11 @@
         <td class="num">1m 39s</td>
         <td class="num pct">52.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-3f1f7ad89c785070ffac84a3e19cd6d07f16859a-1766772031000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-26 22:34</td><td class='num'>6.2</td><td class='num'>59.9%</td></tr>
@@ -6467,7 +6674,7 @@
         <td class="mono"><span class="hash" title="a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb">a8cfa2e</span></td>
         <td>Dec 22 → Dec 23, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb-1766437964000" aria-label="6 Commute nightly-dev a8cfa2e drives" data-target="a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb">
             6
           </button>
         </td>
@@ -6476,11 +6683,11 @@
         <td class="num">2m 05s</td>
         <td class="num pct">71.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb-1766437964000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-23 22:33</td><td class='num'>5.9</td><td class='num'>72.2%</td></tr>
@@ -6516,7 +6723,7 @@
         <td class="mono"><span class="hash" title="a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb">a8cfa2e</span></td>
         <td>Dec 22 → Dec 25, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb-1766430506000" aria-label="8 Non-commute nightly-dev a8cfa2e drives" data-target="a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb">
             8
           </button>
         </td>
@@ -6525,11 +6732,11 @@
         <td class="num">2m 22s</td>
         <td class="num pct">74.9%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-a8cfa2e2feaf63fde0f34d6e036c0ad5498d02eb-1766430506000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-25 10:46</td><td class='num'>84.8</td><td class='num'>93.2%</td></tr>
@@ -6567,7 +6774,7 @@
         <td class="mono"><span class="hash" title="89d9fdca82aab17bb85ee1c63db4c06f2dd262a9">89d9fdc</span></td>
         <td>Dec 18 → Dec 21, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="89d9fdca82aab17bb85ee1c63db4c06f2dd262a9">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-89d9fdca82aab17bb85ee1c63db4c06f2dd262a9-1766097379000" aria-label="9 Commute nightly-dev 89d9fdc drives" data-target="89d9fdca82aab17bb85ee1c63db4c06f2dd262a9">
             9
           </button>
         </td>
@@ -6576,11 +6783,11 @@
         <td class="num">1m 02s</td>
         <td class="num pct">68.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-89d9fdca82aab17bb85ee1c63db4c06f2dd262a9-1766097379000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-21 22:33</td><td class='num'>6.0</td><td class='num'>77.6%</td></tr>
@@ -6619,7 +6826,7 @@
         <td class="mono"><span class="hash" title="89d9fdca82aab17bb85ee1c63db4c06f2dd262a9">89d9fdc</span></td>
         <td>Dec 18 → Dec 20, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="89d9fdca82aab17bb85ee1c63db4c06f2dd262a9">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-89d9fdca82aab17bb85ee1c63db4c06f2dd262a9-1766089189000" aria-label="9 Non-commute nightly-dev 89d9fdc drives" data-target="89d9fdca82aab17bb85ee1c63db4c06f2dd262a9">
             9
           </button>
         </td>
@@ -6628,11 +6835,11 @@
         <td class="num">45s</td>
         <td class="num pct">52.2%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-89d9fdca82aab17bb85ee1c63db4c06f2dd262a9-1766089189000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-20 14:12</td><td class='num'>6.2</td><td class='num'>55.2%</td></tr>
@@ -6671,7 +6878,7 @@
         <td class="mono"><span class="hash" title="e2fd6f34e95c948049b623d27919dcf61f0096bd">e2fd6f3</span></td>
         <td>Dec 15 → Dec 17, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="e2fd6f34e95c948049b623d27919dcf61f0096bd">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-commute-e2fd6f34e95c948049b623d27919dcf61f0096bd-1765866886000" aria-label="5 Commute nightly-dev e2fd6f3 drives" data-target="e2fd6f34e95c948049b623d27919dcf61f0096bd">
             5
           </button>
         </td>
@@ -6680,11 +6887,11 @@
         <td class="num">17s</td>
         <td class="num pct">59.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-commute-e2fd6f34e95c948049b623d27919dcf61f0096bd-1765866886000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-17 22:33</td><td class='num'>6.5</td><td class='num'>59.6%</td></tr>
@@ -6719,7 +6926,7 @@
         <td class="mono"><span class="hash" title="e2fd6f34e95c948049b623d27919dcf61f0096bd">e2fd6f3</span></td>
         <td>Dec 16 → Dec 18, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="e2fd6f34e95c948049b623d27919dcf61f0096bd">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-e2fd6f34e95c948049b623d27919dcf61f0096bd-1765903355000" aria-label="5 Non-commute nightly-dev e2fd6f3 drives" data-target="e2fd6f34e95c948049b623d27919dcf61f0096bd">
             5
           </button>
         </td>
@@ -6728,11 +6935,11 @@
         <td class="num">18s</td>
         <td class="num pct">51.6%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-e2fd6f34e95c948049b623d27919dcf61f0096bd-1765903355000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-18 08:53</td><td class='num'>3.5</td><td class='num'>56.8%</td></tr>
@@ -6768,7 +6975,7 @@
         <td class="mono"><span class="hash" title="8187c84880902d65a2287b4a49e8c7fd730ce1b5">8187c84</span></td>
         <td>Dec 15, 2025</td>
         <td>
-          <button type="button" class="expand" aria-expanded="false" data-target="8187c84880902d65a2287b4a49e8c7fd730ce1b5">
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-8187c84880902d65a2287b4a49e8c7fd730ce1b5-1765830430000" aria-label="3 Non-commute release-mici 8187c84 drives" data-target="8187c84880902d65a2287b4a49e8c7fd730ce1b5">
             3
           </button>
         </td>
@@ -6777,11 +6984,11 @@
         <td class="num">45s</td>
         <td class="num pct">63.1%</td>
       </tr>
-      <tr class="detail" hidden>
+      <tr class="detail" id="drives-other-8187c84880902d65a2287b4a49e8c7fd730ce1b5-1765830430000" hidden>
         <td colspan="8">
           <table class="nested">
             <thead>
-              <tr><th>Drive</th><th>Miles</th><th title="engaged time / time not in Park">Engage %</th></tr>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
             </thead>
             <tbody>
               <tr><td>2025-12-15 13:22</td><td class='num'>3.1</td><td class='num'>62.1%</td></tr>
@@ -6796,9 +7003,10 @@
         </table>
       </div>
     </div>
-    <p class="totals">Combined · 1185 drives · 15,950.5 mi · 322h 24m engaged · 3h 48m override · 77.7%</p>
-    <p class="updated">Updated 2026-11-12 03:01 PST</p>
+    <p class="totals">Combined · 1240 drives · 16,795.1 mi · 339h 25m engaged · 3h 54m override · 77.9%</p>
+    <p class="updated">Updated 2026-11-28 14:24 PST</p>
     <p class="updated">Override is Connect gray (selfdriveState.overriding) while engaged, in seconds.</p>
+    <p class="updated">Version 1.0.0</p>
   </main>
   <script>
     document.querySelectorAll("button.expand").forEach(function (btn) {
@@ -6810,5 +7018,5 @@
       });
     });
   </script>
-<!-- Cloudflare Pages Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "a19dfc6dcb734d8b84ec31e79b062036"}'></script><!-- Cloudflare Pages Analytics --></body>
+</body>
 </html>
