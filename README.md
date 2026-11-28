@@ -16,7 +16,8 @@ Debian box (cron 04:15 PT)
   ├─ sync-qlogs: GET /v1/route/{name}/files → missing qlogs only (rate limit 5/min)
   ├─ parse engaged time from local ~/.cache/op-usage/qlogs (never Comma in this step)
   ├─ SQLite cache (watermark + per-route engaged / not-in-park time)
-  ├─ optional commute route ids (~/.config/op-usage/commute_routes.txt)  # ids only, never in git
+  ├─ places file (~/.config/op-usage/places.json) for home and work   # never in git
+  ├─ old route-id list is only the fallback when a drive has no GPS
   └─ write site/index.html → git push branch site
 ```
 
@@ -32,13 +33,89 @@ CRON_TZ=America/Los_Angeles
 ```
 
 
-- **Include a drive** only if length ≥ 1 mile **and** engaged time > 0.
+- **Include a drive** only when it lasted at least 3 minutes, it is at least 1 mile, and openpilot engaged at least once.
+- A drive that fails any of those is left out of every stat and every total.
+- One drive is one route. Routes are not joined together.
 - **List a group** only if it has ≥ 3 qualifying drives.
 - **Other branches:** one row per git SHA.
 - **`master` only** (`master`, `origin/master`, `refs/heads/master`): walk qualifying drives in start-time order and split when the driving-model weights fingerprint changes. A SHA that reappears after a different fingerprint is a **new interval**. Weights = blob SHAs of driving ONNX/pkl under `selfdrive/modeld/models` (then `openpilot/selfdrive/modeld/models`), via the GitHub contents API from `git_commit` + `git_remote`, cached in sqlite (including confirmed misses). UI / cars / CI commits do not split the group. Unknown fingerprints stay one-row-per-interval. Commit cell = last SHA (tooltip: first … last). Optional `GITHUB_TOKEN` raises the GitHub rate limit.
 - **Sort** by last qualifying drive, newest first (not engage %).
 - **Engage %** = `engaged_time / not_in_park_time` (group and drill-down use the same sums). API `total_drive_time_s` is fallback only. Miles from API `distance`.
-- **Commute / non-commute** (optional). One route id per line in `~/.config/op-usage/commute_routes.txt`, or set `OP_USAGE_COMMUTE_ROUTES` to another path. The path can live in `credentials.env`; the id list is its own file and stays out of git. Ids only — no GPS, no home or work coordinates. Do not list the dongle id by itself (that would mark every drive). A drive is commute when any part of its stored route name matches a line. Comma fullname is `dongle_id|route_id`; parts split on `|`, commas, and whitespace, so a chained name can carry more than one id. Match is case-insensitive. Blank lines and `#` comments are ignored. Each section runs the same include / group / sort rules on just its drives. Wide windows put commute on the left and everything else on the right. Both columns use one group order (newest drive on either side first): the same SHA, or the same master era, shares a row, and a blank slot holds the place when only one side has that group. A narrow window stacks commute on top, drops the blanks, and does not clip the tables. The line above a table counts the drives that section shows (count, miles, engaged time, override time, engage %). **Combined**, under both tables, is the unsplit groups — the same drives the single table would have shown. No file → one table, as before. Empty file → an empty commute section, then everything else.
+**Commute** uses GPS when `~/.config/op-usage/places.json` exists.
+Set `OP_USAGE_PLACES` to use another path.
+The file stays out of git.
+Make it readable only by you: `chmod 600`.
+If the file is missing, the site keeps the old route-id list and logs a warning.
+If group or other users can read the file, the site refuses it, logs a warning, and uses the old list.
+
+The numbers below are fake.
+Do not put a real home or work in this repo.
+
+```json
+{
+  "home": {"latitude": 0.0, "longitude": 0.0, "radius_m": 150},
+  "work": {"latitude": 0.0, "longitude": 0.0, "radius_m": 500}
+}
+```
+
+`radius_m` is optional.
+Home defaults to 150 meters.
+Work defaults to 500 meters.
+A `.toml` file with the same `home` and `work` tables works when the path ends in `.toml`.
+
+A drive is one route.
+The start fix is the first valid `gpsLocationExternal` in the first segment.
+The end fix is the last valid fix in the last segment.
+A fix counts when the GPS message says it has a fix.
+A drive is a commute when the start is inside the home radius and the end is inside the work radius.
+The other direction counts too.
+Home always uses the home radius, at either end.
+Work always uses the work radius, at either end.
+
+A drive with no usable GPS is a commute only when its route id is in `~/.config/op-usage/commute_routes.txt`.
+Set `OP_USAGE_COMMUTE_ROUTES` to use another path.
+Otherwise that drive is not a commute.
+The list is one id per line.
+Blank lines and `#` comments are ignored.
+Match is case-insensitive.
+Parts of `dongle_id|route_id` split on `|`, commas, and whitespace.
+Do not list the dongle id by itself.
+
+Start and end fixes are stored in the local sqlite cache.
+Each route is parsed once.
+Nightly reads GPS only for routes it is already parsing, and only when that route is not cached yet.
+Run this once so older routes are cached from the qlogs you already have:
+
+```
+python3 -m op_usage backfill-gps
+```
+
+This prints counts for the old list and the GPS method.
+It also prints how many drives were dropped, and how many have no GPS.
+It never prints coordinates.
+Dates are calendar days in `DISPLAY_TZ`.
+
+```
+python3 -m op_usage commute-report
+python3 -m op_usage commute-report --since 2024-01-01 --until 2024-01-31
+```
+
+`commute_old` counts drives the old list would have called a commute, before the 3-minute cut.
+`commute_new` counts drives the GPS method calls a commute, after the cuts.
+A drive can be dropped for more than one reason.
+`dropped` is the number of distinct drives that were dropped.
+`no_gps` is every drive in the window with no usable cached start and end.
+
+Each section still uses the same include, group, and sort rules.
+Wide windows put commute on the left and everything else on the right.
+Both columns share one group order.
+The same SHA, or the same master era, shares a row.
+A blank slot holds the place when only one side has that group.
+A narrow window stacks commute on top and drops the blanks.
+The line above a table counts the drives that section shows.
+**Combined**, under both tables, is every included drive with no commute split.
+No places file and no route list means one table.
+An empty route list, with no places file, means an empty commute section, then everything else.
 
 
 Click the drive **count** to expand that group (date, miles, engage %). The main view does not list every drive.

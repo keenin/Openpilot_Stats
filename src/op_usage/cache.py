@@ -52,6 +52,16 @@ CREATE TABLE IF NOT EXISTS drives (
 CREATE INDEX IF NOT EXISTS idx_drives_commit ON drives(git_commit);
 CREATE INDEX IF NOT EXISTS idx_drives_start ON drives(start_time_utc_ms);
 
+CREATE TABLE IF NOT EXISTS route_endpoints (
+  route_name TEXT PRIMARY KEY,
+  has_gps INTEGER NOT NULL,
+  start_lat REAL,
+  start_lon REAL,
+  end_lat REAL,
+  end_lon REAL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS commit_weights (
   repo TEXT NOT NULL,
   git_commit TEXT NOT NULL,
@@ -83,6 +93,21 @@ class DriveRow:
     steady_frac: float | None = None
     parser_version: int | None = None
     override_time_s: float | None = None
+
+
+@dataclass(frozen=True)
+class RouteEndpoints:
+    """Cached start/end fix, or a stored no-GPS result. Missing row means not parsed."""
+
+    route_name: str
+    start_lat: float | None
+    start_lon: float | None
+    end_lat: float | None
+    end_lon: float | None
+
+    @property
+    def usable(self) -> bool:
+        return None not in (self.start_lat, self.start_lon, self.end_lat, self.end_lon)
 
 
 class Cache:
@@ -269,6 +294,51 @@ class Cache:
         for row in self._conn.execute("SELECT * FROM drives"):
             yield _row_to_drive(row)
 
+    def get_route_endpoints(self, route_name: str) -> RouteEndpoints | None:
+        row = self._conn.execute(
+            "SELECT * FROM route_endpoints WHERE route_name = ?",
+            (route_name,),
+        ).fetchone()
+        return None if row is None else _row_to_endpoints(row)
+
+    def endpoint_map(self) -> dict[str, RouteEndpoints]:
+        out: dict[str, RouteEndpoints] = {}
+        for row in self._conn.execute("SELECT * FROM route_endpoints"):
+            item = _row_to_endpoints(row)
+            out[item.route_name] = item
+        return out
+
+    def save_route_endpoints(
+        self,
+        route_name: str,
+        *,
+        start_lat: float | None,
+        start_lon: float | None,
+        end_lat: float | None,
+        end_lon: float | None,
+    ) -> None:
+        has_gps = int(
+            start_lat is not None
+            and start_lon is not None
+            and end_lat is not None
+            and end_lon is not None
+        )
+        self._conn.execute(
+            """
+            INSERT INTO route_endpoints (
+              route_name, has_gps, start_lat, start_lon, end_lat, end_lon, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(route_name) DO UPDATE SET
+              has_gps = excluded.has_gps,
+              start_lat = excluded.start_lat,
+              start_lon = excluded.start_lon,
+              end_lat = excluded.end_lat,
+              end_lon = excluded.end_lon,
+              updated_at = excluded.updated_at
+            """,
+            (route_name, has_gps, start_lat, start_lon, end_lat, end_lon, _now()),
+        )
+
     def replace_all(self, drives: Iterable[DriveRow]) -> None:
         """Used by demo/fixtures — full replace, no comma API."""
         if is_live_cache_path(self.path):
@@ -277,6 +347,7 @@ class Cache:
                 f"({self.path}). Pass --cache to a temp sqlite for demo."
             )
         self._conn.execute("DELETE FROM drives")
+        self._conn.execute("DELETE FROM route_endpoints")
         for drive in drives:
             self._conn.execute(_DRIVE_INSERT_SQL, _drive_values(drive, qlog_parsed=1))
         self._conn.commit()
@@ -395,4 +466,20 @@ def _row_to_drive(row: sqlite3.Row) -> DriveRow:
         steady_frac=None if raw_frac is None else float(raw_frac),
         parser_version=None if raw_ver is None else int(raw_ver),
         override_time_s=None if raw_override is None else float(raw_override),
+    )
+
+
+def _opt_float(value: object) -> float | None:
+    if value is None:
+        return None
+    return float(value)  # sqlite REAL
+
+
+def _row_to_endpoints(row: sqlite3.Row) -> RouteEndpoints:
+    return RouteEndpoints(
+        route_name=row["route_name"],
+        start_lat=_opt_float(row["start_lat"]),
+        start_lon=_opt_float(row["start_lon"]),
+        end_lat=_opt_float(row["end_lat"]),
+        end_lon=_opt_float(row["end_lon"]),
     )

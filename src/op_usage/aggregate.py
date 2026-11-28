@@ -1,6 +1,8 @@
 """Filters, commit grouping, and sort.
 
-A drive is included only if length >= 1 mile AND engaged time > 0.
+A drive is included only if it lasted at least 3 minutes, length >= 1 mile,
+and engaged time > 0. Anything shorter, shorter than a mile, or never
+engaged is left out of every stat.
 A group appears only if it has >= 3 qualifying drives.
 Groups sort by last qualifying drive (newest first) — never by engage %.
 
@@ -19,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from op_usage import MIN_DRIVES_PER_COMMIT, MIN_MILES
+from op_usage import MIN_DRIVES_PER_COMMIT, MIN_DURATION_S, MIN_MILES
 from op_usage.cache import DriveRow
 
 WeightsLookup = Callable[[str, str], str | None]
@@ -74,8 +76,14 @@ def _engage_pct(engaged: float, denom: float) -> float:
     return 100.0 * engaged / denom
 
 
-def qualifies(drive: DriveRow, min_miles: float = MIN_MILES) -> bool:
+def qualifies(
+    drive: DriveRow,
+    min_miles: float = MIN_MILES,
+    min_duration_s: float = MIN_DURATION_S,
+) -> bool:
     if not drive.git_commit or drive.length_miles < min_miles:
+        return False
+    if float(drive.total_drive_time_s) < min_duration_s:
         return False
     return (drive.engaged_time_s or 0.0) > 0
 

@@ -1,4 +1,4 @@
-"""CLI: demo | backfill | nightly | sync-qlogs | generate | deploy."""
+"""CLI: demo | backfill | nightly | sync-qlogs | generate | backfill-gps | commute-report | deploy."""
 
 from __future__ import annotations
 
@@ -9,12 +9,18 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 from op_usage.cache import Cache
+from op_usage.commute import build_commute_report, format_commute_report, load_commute_route_ids
 from op_usage.config import load_settings
+from op_usage.gps import fill_gps_cache
 from op_usage.pipeline import generate_from_cache, run_demo, run_pipeline
+from op_usage.places import places_from_path
 from op_usage.qlog_store import run_sync_qlogs
+
+log = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -103,6 +109,27 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     sub.add_parser("generate", parents=[shared], help="Rebuild index.html from the local cache only.")
+    sub.add_parser(
+        "backfill-gps",
+        parents=[shared],
+        help="Cache start/end GPS for every route from local qlogs. Run once.",
+        description=(
+            "Read the first and last qlog segment of each route that is not "
+            "in the GPS cache yet. Stores the fixes, or a no-GPS result. "
+            "Does not print coordinates. Does not call Comma."
+        ),
+    )
+    report = sub.add_parser(
+        "commute-report",
+        parents=[shared],
+        help="Print old vs GPS commute counts. Counts only, never coordinates.",
+        description=(
+            "Compare the route-id list with GPS commute detection. "
+            "Prints counts only. Dates are calendar days in DISPLAY_TZ."
+        ),
+    )
+    report.add_argument("--since", default=None, metavar="YYYY-MM-DD", help="First local day, inclusive.")
+    report.add_argument("--until", default=None, metavar="YYYY-MM-DD", help="Last local day, inclusive.")
     dep = sub.add_parser("deploy", parents=[shared], help="git push site/index.html to branch site")
     dep.add_argument("--dry-run", action="store_true")
 
@@ -135,6 +162,44 @@ def main(argv: list[str] | None = None) -> int:
             path = generate_from_cache(settings, cache)
         print(f"wrote {path}")
         return 0
+    if args.cmd == "backfill-gps":
+        with Cache(settings.cache_path) as cache:
+            gps_stats = fill_gps_cache(
+                cache,
+                settings.qlog_dir,
+                openpilot_path=settings.openpilot_path,
+                cereal_path=settings.cereal_path,
+            )
+        print(
+            f"backfill-gps with_gps={gps_stats.with_gps} no_gps={gps_stats.no_gps} "
+            f"skipped_cached={gps_stats.skipped_cached} "
+            f"skipped_incomplete={gps_stats.skipped_incomplete} "
+            f"failed={gps_stats.failed}"
+        )
+        return 0
+    if args.cmd == "commute-report":
+        since = _parse_day(args.since)
+        until = _parse_day(args.until)
+        if since is not None and until is not None and since > until:
+            raise SystemExit("--since must be on or before --until")
+        route_ids = _route_ids(settings)
+        places = places_from_path(settings.places_path)
+        with Cache(settings.cache_path) as cache:
+            text = format_commute_report(
+                build_commute_report(
+                    list(cache.iter_drives()),
+                    places=places,
+                    endpoints_by_route=cache.endpoint_map(),
+                    route_ids=route_ids,
+                    since=since,
+                    until=until,
+                    display_tz=settings.display_tz,
+                ),
+                since=since,
+                until=until,
+            )
+        print(text, end="")
+        return 0
     if args.cmd in ("sync-qlogs", "download-qlogs"):
         stats = run_sync_qlogs(settings)
         print(
@@ -166,6 +231,27 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     return _deploy(settings, dry_run=args.dry_run)
+
+
+def _route_ids(settings) -> set[str]:
+    path = settings.commute_routes_path
+    if path is None:
+        return set()
+    found = load_commute_route_ids(path)
+    if found is None:
+        log.warning("commute route file missing (%s); route-id commute count is 0", path)
+        return set()
+    return found
+
+
+def _parse_day(raw: str | None) -> date | None:
+    if raw is None or not str(raw).strip():
+        return None
+    text = str(raw).strip()
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise SystemExit(f"date must be YYYY-MM-DD, got {text!r}") from None
 
 
 def _strip_verbose(argv: list[str]) -> tuple[list[str], bool]:

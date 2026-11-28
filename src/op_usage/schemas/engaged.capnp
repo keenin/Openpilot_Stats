@@ -21,6 +21,9 @@
 #   CarState.gearShifter @14 : GearShifter
 #     unknown @0, park @1, drive @2, neutral @3, reverse @4,
 #     sport @5, low @6, brake @7, eco @8, manumatic @9
+#   Event.gpsLocationExternal @48 : GpsLocationData
+#     flags @0, latitude @1, longitude @2, hasFix @13
+#     A fix is valid when flags bit 0 is set, or hasFix is true.
 #
 # Unused union members are AnyPointer placeholders so the capnp compiler
 # accepts consecutive union ordinals (with the required @67 hole).
@@ -100,6 +103,26 @@ struct ControlsState {
   enabled @19 :Bool;
 }
 
+# cereal GpsLocationData overlay. Field ordinals match log.capnp so the stub
+# can read a real gpsLocationExternal message. Only lat/lon/flags/hasFix are used.
+struct GpsLocationData {
+  flags @0 :UInt16;
+  latitude @1 :Float64;
+  longitude @2 :Float64;
+  altitude @3 :Float64;
+  speed @4 :Float32;
+  bearingDeg @5 :Float32;
+  horizontalAccuracy @6 :Float32;
+  unixTimestampMillis @7 :Int64;
+  source @8 :UInt16;
+  vNED @9 :List(Float32);
+  verticalAccuracy @10 :Float32;
+  bearingAccuracyDeg @11 :Float32;
+  speedAccuracy @12 :Float32;
+  hasFix @13 :Bool;
+  satelliteCount @14 :Int8;
+}
+
 struct Event {
   logMonoTime @0 :UInt64;
   valid @67 :Bool = true;
@@ -151,7 +174,7 @@ struct Event {
     u45 @45 :AnyPointer;
     u46 @46 :AnyPointer;
     u47 @47 :AnyPointer;
-    u48 @48 :AnyPointer;
+    gpsLocationExternal @48 :GpsLocationData;
     u49 @49 :AnyPointer;
     u50 @50 :AnyPointer;
     u51 @51 :AnyPointer;
