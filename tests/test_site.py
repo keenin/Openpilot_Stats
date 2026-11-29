@@ -13,7 +13,13 @@ FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "drives.json"
 
 def test_demo_html_lists_qualified_commits_newest_first() -> None:
     commits = aggregate_commits(load_fixture_drives(FIXTURE))
-    assert [c.short_hash for c in commits] == ["7c3a91b", "1e9d2c4", "0f1e2d3"]
+    assert [c.short_hash for c in commits] == [
+        "7c3a91b",
+        "aaaaaaa",
+        "1e9d2c4",
+        "0f1e2d3",
+        "bbbbbbb",
+    ]
     html = render_site(
         commits,
         generated_at=datetime(2026, 9, 11, 10, 0, tzinfo=timezone.utc),
@@ -22,8 +28,10 @@ def test_demo_html_lists_qualified_commits_newest_first() -> None:
     assert "nightly-togo" in html
     assert "experimental-long" in html
     assert "release-c3" in html
-    assert "wip-two-drives" not in html
-    assert "mixed-filters" not in html
+    assert "wip-two-drives" in html
+    assert "mixed-filters" in html
+    assert 'aria-label="2 wip-two-drives aaaaaaa drives"' in html
+    assert 'aria-label="2 mixed-filters bbbbbbb drives"' in html
     assert html.index("nightly-togo") < html.index("experimental-long") < html.index("release-c3")
     assert "Engage %" in html
     assert "Weighted engaged" not in html

@@ -35,12 +35,35 @@ def test_excludes_short_and_zero_engaged_and_missing_commit() -> None:
     assert qualifies(drive_row(length_miles=1.0, engaged_time_s=0.1))
 
 
-def test_commit_requires_three_qualifying_drives() -> None:
-    a = [drive_row(route_name=f"a{i}", git_commit="aaa", start_time_utc_ms=1000 + i) for i in range(2)]
-    b = [drive_row(route_name=f"b{i}", git_commit="bbb", start_time_utc_ms=2000 + i) for i in range(3)]
-    rows = aggregate_commits(a + b)
-    assert [r.short_hash for r in rows] == ["bbb"]
-    assert rows[0].drive_count == 3
+def test_one_qualifying_drive_is_a_group() -> None:
+    solo = drive_row(
+        route_name="solo",
+        git_commit="abc1234" + "0" * 33,
+        git_branch="master",
+        length_miles=6.2,
+        total_drive_time_s=600,
+        engaged_time_s=100,
+        start_time_utc_ms=5_000,
+    )
+    short = drive_row(
+        route_name="short",
+        git_commit="abc1234" + "0" * 33,
+        git_branch="master",
+        length_miles=0.5,
+        total_drive_time_s=600,
+        engaged_time_s=100,
+        start_time_utc_ms=4_000,
+    )
+    rows = aggregate_commits([solo, short])
+    assert len(rows) == 1
+    assert rows[0].drive_count == 1
+    assert rows[0].total_miles == 6.2
+    assert rows[0].git_branch == "master"
+    pair = [drive_row(route_name=f"a{i}", git_commit="aaa", start_time_utc_ms=1000 + i) for i in range(2)]
+    triple = [drive_row(route_name=f"b{i}", git_commit="bbb", start_time_utc_ms=2000 + i) for i in range(3)]
+    listed = aggregate_commits(pair + triple)
+    assert [r.short_hash for r in listed] == ["bbb", "aaa"]
+    assert [r.drive_count for r in listed] == [3, 2]
 
 
 def test_sort_by_last_qualifying_drive_not_engage_pct() -> None:
@@ -177,7 +200,7 @@ def test_non_master_stays_one_row_per_sha_even_with_lookup() -> None:
     assert {r.git_commit for r in rows} == {a[0].git_commit, b[0].git_commit}
 
 
-def test_master_same_weights_merge_and_three_rule_uses_merged_count() -> None:
+def test_master_same_weights_merge_across_shas() -> None:
     a = _master("aaaaaaa111111111111111111111111111111111", 2, 1000)
     b = _master("bbbbbbb222222222222222222222222222222222", 1, 2000)
     rows = aggregate_commits(a + b, weights_lookup=lambda c, r: "era-1")
@@ -190,13 +213,19 @@ def test_master_same_weights_merge_and_three_rule_uses_merged_count() -> None:
     assert rows[0].last_drive_ms == 2000
     thin = _master("eeeeeee111111111111111111111111111111111", 1, 1000)
     thin += _master("fffffff222222222222222222222222222222222", 1, 2000)
-    assert aggregate_commits(thin, weights_lookup=lambda c, r: "same") == []
+    merged = aggregate_commits(thin, weights_lookup=lambda c, r: "same")
+    assert len(merged) == 1
+    assert merged[0].drive_count == 2
+    assert merged[0].short_hash == "eeeeeee…fffffff"
 
 
 def test_master_unknown_fingerprint_does_not_merge() -> None:
     a = _master("1111111111111111111111111111111111111111", 2, 1000)
     b = _master("2222222222222222222222222222222222222222", 1, 2000)
-    assert aggregate_commits(a + b, weights_lookup=lambda c, r: None) == []
+    separate = aggregate_commits(a + b, weights_lookup=lambda c, r: None)
+    assert [r.drive_count for r in separate] == [1, 2]
+    assert separate[0].git_commit == b[0].git_commit
+    assert separate[1].git_commit == a[0].git_commit
     listed = _master("1111111111111111111111111111111111111111", 3, 1000)
     listed += _master("2222222222222222222222222222222222222222", 3, 2000)
     rows = aggregate_commits(listed, weights_lookup=lambda c, r: None)
@@ -216,7 +245,7 @@ def test_master_rollback_sha_is_new_interval_not_wrapped() -> None:
     )
     fps = {old: "era-old", new: "era-new", later: "era-old"}
     rows = aggregate_commits(drives, weights_lookup=lambda c, r: fps[c])
-    assert len(rows) == 2
+    assert len(rows) == 3
     assert rows[0].drive_count == 5
     assert rows[0].git_commit.startswith("eeeeeee")
     assert rows[0].era_first_commit.startswith("ccccccc")
@@ -229,6 +258,9 @@ def test_master_rollback_sha_is_new_interval_not_wrapped() -> None:
     }
     assert rows[1].drive_count == 3
     assert rows[1].git_commit.startswith("ddddddd")
+    assert rows[2].drive_count == 2
+    assert rows[2].git_commit.startswith("ccccccc")
+    assert {d.route_name for d in rows[2].drives} == {"early-0", "early-1"}
 
 
 def test_master_branch_aliases_merge_like_master() -> None:

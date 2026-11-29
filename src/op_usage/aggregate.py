@@ -4,7 +4,7 @@ A drive is included only if it lasted at least 3 minutes, miles >= 1,
 and engaged time > 0. Miles are the qlog vEgo integral when that parse
 had usable speed, otherwise comma distance. Anything shorter, under a
 mile, or never engaged is left out of every stat.
-A group appears only if it has >= 3 qualifying drives.
+A group appears once it has one qualifying drive.
 Groups sort by last qualifying drive (newest first) — never by engage %.
 
 Non-master branches: one row per SHA.
