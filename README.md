@@ -64,8 +64,10 @@ Work defaults to 500 meters.
 A `.toml` file with the same `home` and `work` tables works when the path ends in `.toml`.
 
 A drive is one route.
-The start fix is the first valid `gpsLocationExternal` in the first segment.
-The end fix is the last valid fix in the last segment.
+The start fix is the first valid `gpsLocationExternal` in the first three segments.
+The end fix is the last valid fix in the last three segments.
+Each scan stops at the first segment that has a fix.
+It does not read every segment.
 A fix counts when the GPS message says it has a fix.
 A drive is a commute when the start is inside the home radius and the end is inside the work radius.
 The other direction counts too.
@@ -82,13 +84,19 @@ Parts of `dongle_id|route_id` split on `|`, commas, and whitespace.
 Do not list the dongle id by itself.
 
 Start and end fixes are stored in the local sqlite cache.
-Each route is parsed once.
 Nightly reads GPS only for routes it is already parsing, and only when that route is not cached yet.
-Run this once so older routes are cached from the qlogs you already have:
+It does not re-read older rows.
+Run this so routes that are not cached yet are filled from the qlogs you already have, and so an older row that still has no usable fix is read again with the wider window:
 
 ```
 python3 -m op_usage backfill-gps
 ```
+
+A row that already has both ends is not read again.
+Rows are updated in place.
+Nothing is deleted.
+Running it twice changes nothing the second time.
+Then run `python3 -m op_usage generate`, or wait for nightly, to refresh `index.html`.
 
 This prints counts for the old list and the GPS method.
 It also prints how many drives were dropped, and how many have no GPS.

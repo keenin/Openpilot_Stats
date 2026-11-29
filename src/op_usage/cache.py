@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS route_endpoints (
   start_lon REAL,
   end_lat REAL,
   end_lon REAL,
+  reader_version INTEGER,
   updated_at TEXT NOT NULL
 );
 
@@ -108,13 +109,18 @@ class DriveRow:
 
 @dataclass(frozen=True)
 class RouteEndpoints:
-    """Cached start/end fix, or a stored no-GPS result. Missing row means not parsed."""
+    """Cached start/end fix, or a stored no-GPS result. Missing row means not parsed.
+
+    ``reader_version`` is None on rows written before the wider segment
+    window. A missing value is an older reader, not a reason to delete.
+    """
 
     route_name: str
     start_lat: float | None
     start_lon: float | None
     end_lat: float | None
     end_lon: float | None
+    reader_version: int | None = None
 
     @property
     def usable(self) -> bool:
@@ -130,6 +136,7 @@ class Cache:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(SCHEMA_SQL)
         self._migrate_drives_columns()
+        self._migrate_endpoint_columns()
         previous = self.get_meta("schema_version")
         self.set_meta("schema_version", SCHEMA_VERSION)
         self._conn.commit()
@@ -150,6 +157,12 @@ class Cache:
             self._conn.execute("ALTER TABLE drives ADD COLUMN override_time_s REAL")
         if "qlog_miles" not in cols:
             self._conn.execute("ALTER TABLE drives ADD COLUMN qlog_miles REAL")
+
+    def _migrate_endpoint_columns(self) -> None:
+        """Add endpoint columns without dropping or rewriting existing rows."""
+        cols = {str(row[1]) for row in self._conn.execute("PRAGMA table_info(route_endpoints)")}
+        if "reader_version" not in cols:
+            self._conn.execute("ALTER TABLE route_endpoints ADD COLUMN reader_version INTEGER")
 
     def close(self) -> None:
         self._conn.close()
@@ -354,6 +367,7 @@ class Cache:
         start_lon: float | None,
         end_lat: float | None,
         end_lon: float | None,
+        reader_version: int | None = None,
     ) -> None:
         has_gps = int(
             start_lat is not None
@@ -364,17 +378,28 @@ class Cache:
         self._conn.execute(
             """
             INSERT INTO route_endpoints (
-              route_name, has_gps, start_lat, start_lon, end_lat, end_lon, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+              route_name, has_gps, start_lat, start_lon, end_lat, end_lon,
+              reader_version, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(route_name) DO UPDATE SET
               has_gps = excluded.has_gps,
               start_lat = excluded.start_lat,
               start_lon = excluded.start_lon,
               end_lat = excluded.end_lat,
               end_lon = excluded.end_lon,
+              reader_version = excluded.reader_version,
               updated_at = excluded.updated_at
             """,
-            (route_name, has_gps, start_lat, start_lon, end_lat, end_lon, _now()),
+            (
+                route_name,
+                has_gps,
+                start_lat,
+                start_lon,
+                end_lat,
+                end_lon,
+                reader_version,
+                _now(),
+            ),
         )
 
     def replace_all(self, drives: Iterable[DriveRow]) -> None:
@@ -518,10 +543,13 @@ def _opt_float(value: object) -> float | None:
 
 
 def _row_to_endpoints(row: sqlite3.Row) -> RouteEndpoints:
+    keys = row.keys()
+    raw_reader = row["reader_version"] if "reader_version" in keys else None
     return RouteEndpoints(
         route_name=row["route_name"],
         start_lat=_opt_float(row["start_lat"]),
         start_lon=_opt_float(row["start_lon"]),
         end_lat=_opt_float(row["end_lat"]),
         end_lon=_opt_float(row["end_lon"]),
+        reader_version=None if raw_reader is None else int(raw_reader),
     )
