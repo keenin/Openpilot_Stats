@@ -16,6 +16,8 @@ from op_usage.qlog import (
     encode_synthetic_qlog,
     engaged_seconds,
     extract_engaged_time,
+    extract_engaged_time_from_qlogs,
+    extract_speed_miles_from_qlogs,
     integrate_speed_miles,
     load_event_module,
     override_seconds,
@@ -450,3 +452,32 @@ def test_speed_miles_uses_vego_and_skips_large_gaps() -> None:
     ]
     assert integrate_speed_miles(reverse) is not None
     assert abs(integrate_speed_miles(reverse) - (20.0 / METERS_PER_MILE)) < 1e-9
+
+
+def test_carstate_only_speed_matches_full_extract() -> None:
+    """The miles reader decodes carState.vEgo only and keeps the same integral."""
+    mixed = [
+        EnabledSample(0, True, SELFDRIVE_SOURCE),
+        EnabledSample(4 * NS, True, SELFDRIVE_SOURCE),
+        EnabledSample(0, True, GEAR_SOURCE, v_ego_ms=10.0, cruise_speed_ms=10.0),
+        EnabledSample(4 * NS, True, GEAR_SOURCE, v_ego_ms=10.0),
+        EnabledSample(6 * NS, True, GEAR_SOURCE, cruise_speed_ms=12.0),
+        EnabledSample(30 * NS, True, GEAR_SOURCE, v_ego_ms=-5.0),
+        EnabledSample(32 * NS, True, GEAR_SOURCE, v_ego_ms=0.0),
+    ]
+    tail = [
+        EnabledSample(40 * NS, True, SELFDRIVE_SOURCE),
+        EnabledSample(40 * NS, True, GEAR_SOURCE, v_ego_ms=2.0),
+        EnabledSample(44 * NS, True, GEAR_SOURCE, v_ego_ms=2.0),
+    ]
+    blobs = (
+        encode_synthetic_qlog(mixed, compress=None),
+        encode_synthetic_qlog(tail, compress="bz2"),
+    )
+    full = extract_engaged_time_from_qlogs(blobs)
+    fast = extract_speed_miles_from_qlogs(blobs)
+    assert fast == full.speed_miles
+    assert fast is not None and fast > 0
+    plain = encode_synthetic_qlog(_samples([(4.0, True)], source=CONTROLS_SOURCE), compress=None)
+    assert extract_speed_miles_from_qlogs((plain,)) is None
+    assert extract_engaged_time(plain).speed_miles is None

@@ -70,10 +70,10 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         metavar="N",
         help=(
-            "Process-pool workers for local qlog parse. Default: min(32, CPU count) "
-            "or OP_USAGE_JOBS. --jobs 1 is serial (same as before). Workers read "
-            "disk only; sqlite writes stay in the parent. Does not parallelize "
-            "sync-qlogs or Comma listing."
+            "Process-pool workers for local qlog parse and the miles recompute. "
+            "Default: min(32, CPU count) or OP_USAGE_JOBS. --jobs 1 stays "
+            "in-process. Workers read disk only; sqlite writes stay in the "
+            "parent. Does not parallelize sync-qlogs or Comma listing."
         ),
     )
 
@@ -132,9 +132,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     report.add_argument("--since", default=None, metavar="YYYY-MM-DD", help="First local day, inclusive.")
     report.add_argument("--until", default=None, metavar="YYYY-MM-DD", help="Last local day, inclusive.")
+    jobs_flag = argparse.ArgumentParser(add_help=False)
+    jobs_flag.add_argument(
+        "--jobs",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "Process-pool workers for local qlog reads. Default: min(32, CPU count) "
+            "or OP_USAGE_JOBS. --jobs 1 stays in-process. Workers read disk only; "
+            "sqlite writes stay in the parent."
+        ),
+    )
     sub.add_parser(
         "miles-report",
-        parents=[shared],
+        parents=[shared, jobs_flag],
         help="Print comma miles vs qlog vEgo miles. Counts only.",
         description=(
             "Read-only. For each cached drive, integrate carState.vEgo from "
@@ -148,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub.add_parser(
         "recompute-miles",
-        parents=[shared],
+        parents=[shared, jobs_flag],
         help="Store vEgo miles for parsed drives still on an older parser version.",
         description=(
             "Re-read qlogs already on disk and store qlog_miles. Falls back "
@@ -229,17 +241,33 @@ def main(argv: list[str] | None = None) -> int:
         print(text, end="")
         return 0
     if args.cmd in ("miles-report", "recompute-miles"):
-        event_mod = load_event_module(settings.openpilot_path, settings.cereal_path)
+        event_mod = None
+        if settings.parse_jobs <= 1:
+            event_mod = load_event_module(settings.openpilot_path, settings.cereal_path)
         with Cache(settings.cache_path) as cache:
             if args.cmd == "miles-report":
                 print(
                     format_miles_report(
-                        build_miles_report(cache, settings.qlog_dir, event_mod=event_mod)
+                        build_miles_report(
+                            cache,
+                            settings.qlog_dir,
+                            event_mod=event_mod,
+                            jobs=settings.parse_jobs,
+                            openpilot_path=settings.openpilot_path,
+                            cereal_path=settings.cereal_path,
+                        )
                     ),
                     end="",
                 )
                 return 0
-            miles_stats = recompute_miles(cache, settings.qlog_dir, event_mod=event_mod)
+            miles_stats = recompute_miles(
+                cache,
+                settings.qlog_dir,
+                event_mod=event_mod,
+                jobs=settings.parse_jobs,
+                openpilot_path=settings.openpilot_path,
+                cereal_path=settings.cereal_path,
+            )
         print(
             f"recompute-miles updated={miles_stats.updated} "
             f"no_speed={miles_stats.no_speed} "

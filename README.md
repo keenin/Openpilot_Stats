@@ -138,3 +138,5 @@ python3 -m op_usage generate
 ```
 
 `miles-report` only prints counts (`changed`, `miles_before`, `miles_after`). Before is comma distance. After is the vEgo integral when speed is usable, otherwise comma distance. It does not write the cache. `recompute-miles` writes `qlog_miles`. It does not download qlogs and does not delete the cache or the sqlite file. Running it twice changes nothing the second time. The report still compares comma distance to speed after that, so `changed` does not drop to zero just because the page was corrected.
+
+Both commands, and the recompute step inside nightly, use the same worker count as qlog parse: `--jobs`, or `OP_USAGE_JOBS`, otherwise one process per CPU up to 32. `--jobs 1` stays on one core. Workers only read qlogs. Progress lines are counts (`done=100/N`) and do not include route names.

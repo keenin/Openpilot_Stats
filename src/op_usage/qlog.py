@@ -204,6 +204,24 @@ def extract_engaged_time(qlog_bytes: bytes, event_mod: Any | None = None) -> Eng
     return extract_engaged_time_from_qlogs((qlog_bytes,), event_mod)
 
 
+def extract_speed_miles_from_qlogs(blobs: Iterable[bytes], event_mod: Any | None = None) -> float | None:
+    """vEgo miles only. Same number as ``EngagedResult.speed_miles``.
+
+    Walks each event far enough to read the union tag, then decodes
+    ``carState.vEgo`` only. Engaged time, gear, and cruise set speed are
+    not read. The integral is ``integrate_speed_miles``, so gaps match.
+    """
+    if event_mod is None:
+        event_mod = load_event_module()
+    motion: list[MotionSample] = []
+    for blob in blobs:
+        for event in _iter_events(decompress_qlog(blob), event_mod):
+            sample = _car_state_vego(event)
+            if sample is not None:
+                motion.append(sample)
+    return integrate_speed_miles(motion)
+
+
 def extract_engaged_time_from_qlogs(blobs: Iterable[bytes], event_mod: Any | None = None) -> EngagedResult:
     """Concatenate samples across a route's qlog segments."""
     if event_mod is None:
@@ -421,6 +439,20 @@ def _read_state(obj: Any) -> int | None:
         return int(obj.state)
     except Exception:
         return None
+
+
+def _car_state_vego(event: Any) -> MotionSample | None:
+    """One carState vEgo sample. None for every other event, without reading it."""
+    try:
+        if event.which() != "carState":
+            return None
+        mono = int(event.logMonoTime)
+        v_ego = _read_float(event.carState, "vEgo")
+    except Exception:
+        return None
+    if v_ego is None:
+        return None
+    return MotionSample(mono, v_ego)
 
 
 def _event_to_motion(event: Any) -> MotionSample | None:
