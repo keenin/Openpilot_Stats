@@ -16,6 +16,7 @@ from op_usage.aggregate import (
     aggregate_commits,
     is_master_branch,
 )
+from op_usage.confidence import mean_interval
 from op_usage.cache import DriveRow, RouteEndpoints
 from op_usage.commute import partition_by_places, partition_drives
 from op_usage.places import Places
@@ -124,6 +125,28 @@ def format_pct(pct: float) -> str:
 
 def format_miles(miles: float) -> str:
     return f"{miles:,.1f}"
+
+
+_SINGLE_DRIVE = "single drive, no reliability data"
+
+
+def engaged_reliability(commit: CommitRow) -> str | None:
+    """Average per-drive engage % and a 95% interval, or the single-drive label.
+
+    Each drive uses ``DriveView.engage_pct``: engaged time divided by the
+    same denominator as the Engage % column (not-in-park, or wall-clock
+    when that integral is missing). The column itself is the pooled ratio,
+    sum of engaged time over sum of those denominators, so this line says
+    it is the average per drive. One drive returns that drive's percentage
+    and the label, with no ± figure. None means there is nothing to add.
+    The half-width is not clipped at 0 or 100.
+    """
+    interval = mean_interval(tuple(d.engage_pct for d in commit.drives))
+    if interval.n == 1:
+        return f"{format_pct(interval.mean)} {_SINGLE_DRIVE}"
+    if interval.half_width is None:
+        return None
+    return f"avg per drive {format_pct(interval.mean)} ± {interval.half_width:.1f} pts"
 
 
 @dataclass(frozen=True)
@@ -330,7 +353,7 @@ _THEAD = """      <thead>
           <th scope="col">Miles</th>
           <th scope="col">Engaged time</th>
           <th scope="col" title="Connect gray / selfdriveState.overriding while engaged">Override</th>
-          <th scope="col" title="engaged time / time not in Park">Engage %</th>
+          <th scope="col" title="engaged time / time not in Park, summed for the group. The line under the row is the average per drive and a 95% confidence interval">Engage %</th>
         </tr>
       </thead>"""
 
@@ -366,6 +389,14 @@ def _commit_block(commit: CommitRow, tz: ZoneInfo, *, group: str = "") -> str:
     detail_id = html.escape(
         f"drives-{group or 'all'}-{commit.git_commit}-{commit.first_drive_ms}"
     )
+    note = engaged_reliability(commit)
+    note_row = ""
+    if note:
+        note_row = (
+            '<tr class="reliability-row">'
+            f'<td colspan="8"><span class="reliability">{note}</span></td>'
+            "</tr>"
+        )
     return f"""
     <tbody class="commit" data-commit="{cid}">
       <tr>
@@ -382,6 +413,7 @@ def _commit_block(commit: CommitRow, tz: ZoneInfo, *, group: str = "") -> str:
         <td class="num">{format_duration(commit.override_time_s)}</td>
         <td class="num pct">{format_pct(commit.engage_pct)}</td>
       </tr>
+      {note_row}
       <tr class="detail" id="{detail_id}" hidden>
         <td colspan="8">
           <table class="nested">
@@ -502,6 +534,21 @@ _PAGE = """<!DOCTYPE html>
       a.hash:hover {{ text-decoration: underline; }}
     }}
     .num {{ font-variant-numeric: tabular-nums; }}
+    tbody.commit:has(tr.reliability-row) > tr:first-child td {{
+      border-bottom-color: transparent;
+      padding-bottom: 0.15rem;
+    }}
+    tr.reliability-row td {{
+      padding-top: 0;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid var(--line);
+    }}
+    .reliability {{
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 400;
+      line-height: 1.3;
+    }}
     .pct {{ color: var(--accent); font-weight: 650; }}
     button.expand {{
       background: var(--btn);
@@ -579,6 +626,7 @@ _PAGE = """<!DOCTYPE html>
 {body}
     <p class="updated">Updated {stamp}</p>
     <p class="updated">Override is Connect gray (selfdriveState.overriding) while engaged, in seconds.</p>
+    <p class="updated">When a group has two or more drives, the line under the row is the average engage percentage per drive and a 95% confidence interval, in percentage points. The Engage % column sums engaged time and time not in park for the group. One drive has no interval. Drives on the same route are correlated, so the real uncertainty is larger than this interval.</p>
     <p class="updated">Version {version}</p>
   </main>
   <script>
