@@ -2,7 +2,7 @@
 
 ## Visible version
 
-The generated page shows a semantic version, `MAJOR.MINOR.PATCH`, from `SITE_VERSION` in `src/op_usage/__init__.py`. That constant is the only place the version is stored. The page prints it as fine print at the bottom (`Version 1.2.3`).
+The generated page shows a semantic version, `MAJOR.MINOR.PATCH`, from `SITE_VERSION` in `src/op_usage/__init__.py`. That constant is the only place the version is stored. The page prints it as fine print at the bottom (`Version 1.3.0`).
 
 Every change, however small, bumps that visible version:
 
