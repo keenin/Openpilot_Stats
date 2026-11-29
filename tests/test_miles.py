@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -11,7 +13,13 @@ from op_usage.aggregate import aggregate_commits, qualifies
 from op_usage.cache import Cache
 from op_usage.cli import main
 from op_usage.miles import build_miles_report, recompute_miles
-from op_usage.qlog import PARSER_VERSION, SELFDRIVE_SOURCE, EnabledSample, encode_synthetic_qlog, extract_engaged_time
+from op_usage.qlog import (
+    PARSER_VERSION,
+    SELFDRIVE_SOURCE,
+    EnabledSample,
+    encode_synthetic_qlog,
+    extract_engaged_time,
+)
 from op_usage.site import render_drives
 
 _DURATION_S = 600.0
@@ -102,7 +110,7 @@ def test_half_mile_comma_distance_counts_about_six_miles() -> None:
     assert "18.0" in html
     assert "6.0" in html
     assert f"Version {SITE_VERSION}" in html
-    assert SITE_VERSION == "1.1.1"
+    assert SITE_VERSION == "1.1.2"
     assert "user-scalable" not in html
     assert "maximum-scale" not in html
 
@@ -149,7 +157,7 @@ def test_recompute_and_report_do_not_delete_or_download(tmp_path: Path, capsys) 
     seed_local_qlogs(qlog_dir, plain_name, plain, maxqlog=0, dongle_id="dongle")
     before_files = _files(qlog_dir)
 
-    assert main(["miles-report", "--cache", str(cache_path), "--qlog-dir", str(qlog_dir)]) == 0
+    assert main(["miles-report", "--jobs", "1", "--cache", str(cache_path), "--qlog-dir", str(qlog_dir)]) == 0
     out = capsys.readouterr().out
     assert "secret-route" not in out
     assert "|" not in out
@@ -171,7 +179,7 @@ def test_recompute_and_report_do_not_delete_or_download(tmp_path: Path, capsys) 
         assert row.length_miles == 0.5
         assert cache_path.is_file()
 
-    assert main(["recompute-miles", "--cache", str(cache_path), "--qlog-dir", str(qlog_dir)]) == 0
+    assert main(["recompute-miles", "--jobs", "1", "--cache", str(cache_path), "--qlog-dir", str(qlog_dir)]) == 0
     done = capsys.readouterr().out
     assert "secret-route" not in done
     assert "|" not in done
@@ -203,7 +211,7 @@ def test_recompute_and_report_do_not_delete_or_download(tmp_path: Path, capsys) 
         still = cache.get_drive(unparsed_name)
         assert still is not None and still.qlog_parsed is False and still.engaged_time_s is None
 
-    assert main(["recompute-miles", "--cache", str(cache_path), "--qlog-dir", str(qlog_dir)]) == 0
+    assert main(["recompute-miles", "--jobs", "1", "--cache", str(cache_path), "--qlog-dir", str(qlog_dir)]) == 0
     again = capsys.readouterr().out
     assert "updated=0" in again
     assert "no_speed=0" in again
@@ -217,3 +225,88 @@ def test_recompute_and_report_do_not_delete_or_download(tmp_path: Path, capsys) 
         report = build_miles_report(cache, qlog_dir)
         assert report.changed == 1
         assert cache.get_drive(_ROUTE).updated_at == fixed.updated_at
+
+
+def _snapshot(cache_path: Path) -> list[tuple]:
+    with Cache(cache_path) as cache:
+        rows = []
+        for row in cache.iter_drives():
+            rows.append(
+                (
+                    row.route_name,
+                    row.length_miles,
+                    row.qlog_miles,
+                    row.engaged_time_s,
+                    row.parser_version,
+                    row.qlog_parsed,
+                    row.total_drive_time_s,
+                )
+            )
+        return rows
+
+
+def test_parallel_miles_match_serial_and_log_counts_only(tmp_path: Path, monkeypatch, caplog) -> None:
+    qlog_dir = tmp_path / "qlogs"
+    blob = speed_qlog(_DURATION_S, 6.0)
+    other = speed_qlog(200.0, 2.0)
+    plain = encode_synthetic_qlog(
+        [
+            EnabledSample(0, True, SELFDRIVE_SOURCE),
+            EnabledSample(5 * 1_000_000_000, True, SELFDRIVE_SOURCE),
+        ],
+        compress=None,
+    )
+    names = {
+        "speed": "dongle|pool-speed-secret",
+        "other": "dongle|pool-other-secret",
+        "plain": "dongle|pool-plain-secret",
+        "missing": "dongle|pool-missing-secret",
+    }
+    seed_local_qlogs(qlog_dir, names["speed"], blob, maxqlog=0, dongle_id="dongle")
+    seed_local_qlogs(qlog_dir, names["other"], other, maxqlog=0, dongle_id="dongle")
+    seed_local_qlogs(qlog_dir, names["plain"], plain, maxqlog=0, dongle_id="dongle")
+    before_files = _files(qlog_dir)
+
+    def fill(path: Path) -> None:
+        with Cache(path) as cache:
+            _stale_drive(cache, names["speed"], miles=0.5, parser_version=3, git_commit="abc", git_branch="master")
+            _stale_drive(cache, names["other"], miles=0.4, parser_version=3, git_commit="abc", git_branch="master")
+            _stale_drive(cache, names["plain"], miles=3.0, parser_version=3, git_commit="abc", git_branch="master")
+            _stale_drive(cache, names["missing"], miles=4.0, parser_version=3, git_commit="abc", git_branch="master")
+            cache.commit()
+
+    serial_path = tmp_path / "serial.sqlite"
+    pool_path = tmp_path / "pool.sqlite"
+    fill(serial_path)
+    fill(pool_path)
+
+    def _no_pool(*args, **kwargs):
+        raise AssertionError("jobs=1 must not use a process pool")
+
+    monkeypatch.setattr("op_usage.miles.ProcessPoolExecutor", _no_pool)
+    monkeypatch.setattr("op_usage.miles.PROGRESS_EVERY", 1)
+    caplog.set_level(logging.INFO, logger="op_usage.miles")
+    with Cache(serial_path) as cache:
+        serial_report = build_miles_report(cache, qlog_dir, jobs=1)
+        recompute_miles(cache, qlog_dir, jobs=1)
+    monkeypatch.setattr("op_usage.miles.ProcessPoolExecutor", ProcessPoolExecutor)
+    with Cache(pool_path) as cache:
+        pool_report = build_miles_report(cache, qlog_dir, jobs=2)
+        recompute_miles(cache, qlog_dir, jobs=2)
+
+    assert serial_report == pool_report
+    assert serial_report.drives == 4
+    assert serial_report.changed == 2
+    assert serial_report.with_speed == 2
+    assert serial_report.missing_qlogs == 1
+    assert serial_report.no_speed == 1
+    assert _snapshot(serial_path) == _snapshot(pool_path)
+    assert _files(qlog_dir) == before_files
+    text = caplog.text
+    assert "done=" in text
+    assert "jobs=" in text
+    for name in names.values():
+        assert name not in text
+        assert name.split("|", 1)[1] not in text
+    assert "latitude" not in text
+    assert "|" not in text

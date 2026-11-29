@@ -610,6 +610,20 @@ def test_parse_jobs_matches_serial_engaged_and_weighted(tmp_path, monkeypatch) -
     assert weighted.weighted_engaged_time_s > 0
 
 
+def test_pipeline_recompute_uses_parse_jobs(tmp_path, monkeypatch) -> None:
+    seen: dict[str, int] = {}
+
+    def fake(cache, qlog_dir, event_mod=None, *, jobs=1, openpilot_path=None, cereal_path=None):
+        seen["jobs"] = jobs
+        from op_usage.miles import RecomputeStats
+
+        return RecomputeStats()
+
+    monkeypatch.setattr("op_usage.pipeline.recompute_miles", fake)
+    _run(tmp_path, monkeypatch, _QlogClient([]), [], None, backfill=True, parse_jobs=2)
+    assert seen["jobs"] == 2
+
+
 def test_parse_stores_speed_miles_when_comma_distance_is_short(tmp_path, monkeypatch) -> None:
     route = _route(
         fullname="deadbeefcafebabe|short-gps",

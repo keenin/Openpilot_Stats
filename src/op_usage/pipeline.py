@@ -318,6 +318,9 @@ def run_pipeline(
                 cache,
                 settings.qlog_dir,
                 event_mod=event_mod,
+                jobs=settings.parse_jobs,
+                openpilot_path=settings.openpilot_path,
+                cereal_path=settings.cereal_path,
             )
             log.info(
                 "recompute-miles updated=%d no_speed=%d skipped_current=%d "
