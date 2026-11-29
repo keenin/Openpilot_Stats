@@ -29,23 +29,60 @@ MODELS_DIRS = (
 )
 MISSING_WEIGHTS = "-"
 _WEIGHT_SUFFIX = re.compile(r"\.(onnx|pkl|thneed|dlc|chunkmanifest)$", re.I)
-_SSH = re.compile(r"^git@github\.com:(.+?)(?:\.git)?$")
-_HTTPS = re.compile(r"^https://github\.com/(.+?)(?:\.git)?$")
 
 WeightsLookup = Callable[[str, str], str | None]
 
 
 def github_owner_repo(remote: str) -> str | None:
-    """owner/repo from a GitHub SSH or HTTPS remote, else None."""
-    raw = (remote or "").strip()
-    matched = _SSH.match(raw) or _HTTPS.match(raw)
-    if not matched:
+    """owner/repo from a GitHub remote, else None.
+
+    Accepts the forms stored on drives and the usual git URLs:
+
+    - ``github.com/owner/repo`` (optional ``.git`` and trailing slash)
+    - ``git@github.com:owner/repo`` (optional ``.git``)
+    - ``https://github.com/owner/repo`` (optional ``.git`` and trailing slash)
+    - ``ssh://git@github.com/owner/repo`` (optional ``.git`` and trailing slash)
+
+    ``https://github.com/owner/repo.git/`` is ``owner/repo``, not
+    ``owner/repo.git``. Anything else, including a non-empty remote
+    this cannot parse, is None.
+    """
+    raw = (remote or "").strip().rstrip("/")
+    if raw.endswith(".git"):
+        raw = raw[: -len(".git")].rstrip("/")
+    path: str | None
+    if raw.startswith("git@github.com:"):
+        path = raw[len("git@github.com:") :]
+    elif raw.startswith("ssh://git@github.com/"):
+        path = raw[len("ssh://git@github.com/") :]
+    elif raw.startswith("https://github.com/"):
+        path = raw[len("https://github.com/") :]
+    elif raw.startswith("github.com/"):
+        path = raw[len("github.com/") :]
+    else:
         return None
-    return matched.group(1).strip("/") or None
+    path = path.strip("/")
+    owner, sep, repo = path.partition("/")
+    if not sep or not owner or not repo or "/" in repo:
+        return None
+    if owner in {".", ".."} or repo in {".", ".."}:
+        return None
+    if any(ch.isspace() for ch in owner + repo):
+        return None
+    return f"{owner}/{repo}"
 
 
-def github_repo_from_remote(remote: str) -> str:
-    return github_owner_repo(remote) or DEFAULT_REPO
+def github_repo_from_remote(remote: str) -> str | None:
+    """Repo used for a weights lookup.
+
+    A remote that parses is that owner/repo. A blank remote is
+    ``commaai/openpilot`` (drives with no remote recorded). A non-empty
+    remote that does not parse is None, so a fork is not looked up as
+    upstream.
+    """
+    if not (remote or "").strip():
+        return DEFAULT_REPO
+    return github_owner_repo(remote)
 
 
 def is_driving_weight(name: str) -> bool:
@@ -167,6 +204,9 @@ def make_weights_lookup(
         if key in memo:
             return memo[key]
         repo = github_repo_from_remote(remote)
+        if not repo:
+            memo[key] = None
+            return None
         cached = cache.get_commit_weights(repo, key)
         if cached is not None:
             found = None if cached == MISSING_WEIGHTS else cached

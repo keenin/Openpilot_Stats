@@ -32,9 +32,23 @@ git -C "$SEED" push "$BARE" HEAD:site
 SEED_SHA="$(git --git-dir="$BARE" rev-parse site)"
 
 mkdir -p "$SITE"
-printf '<html>new</html>\n' > "$SITE/index.html"
 printf 'not-a-real-key\n' > "$KEY"
 chmod 600 "$KEY"
+
+VERSION="$(sed -n 's/^SITE_VERSION = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"$/\1/p' "$ROOT/src/op_usage/__init__.py")"
+[[ -n "$VERSION" ]] || die "could not read SITE_VERSION"
+
+write_page() {
+  local dest=$1
+  local marker=$2
+  {
+    printf '<!DOCTYPE html>\n<html lang="en">\n<body>\n<p>%s</p>\n<p>Version %s</p>\n' "$marker" "$VERSION"
+    printf '%5000s\n' ''
+    printf '</body>\n</html>\n'
+  } > "$dest"
+}
+
+write_page "$SITE/index.html" "PAGE_V1"
 
 run_deploy() {
   SITE_DIR="$SITE" \
@@ -54,7 +68,8 @@ run_deploy
 names="$(git --git-dir="$BARE" ls-tree -r --name-only site)"
 [[ "$names" == "index.html" ]] || die "branch files: $names"
 content="$(git --git-dir="$BARE" show site:index.html)"
-[[ "$content" == "<html>new</html>" ]] || die "unexpected page: $content"
+[[ "$content" == *"PAGE_V1"* && "$content" == *"</html>"* && "$content" == *"Version $VERSION"* ]] \
+  || die "unexpected page: $content"
 author="$(git --git-dir="$BARE" log -1 --format='%an' site)"
 email="$(git --git-dir="$BARE" log -1 --format='%ae' site)"
 subject="$(git --git-dir="$BARE" log -1 --format='%s' site)"
@@ -76,12 +91,12 @@ skip_out="$(run_deploy)"
 [[ ! -e "$CLONE/extra.txt" && ! -e "$CLONE/nested" ]] || die "old files still in the clone"
 
 echo "deploy: changed page pushes a new commit with the configured author"
-printf '<html>v2</html>\n' > "$SITE/index.html"
+write_page "$SITE/index.html" "PAGE_V2"
 run_deploy "deploy test" "deploy-test@example.com"
 SECOND="$(git --git-dir="$BARE" rev-parse site)"
 [[ "$SECOND" != "$FIRST" ]] || die "changed page did not push"
 [[ "$(git --git-dir="$BARE" rev-parse site^)" == "$FIRST" ]] || die "second commit is not a fast-forward"
-[[ "$(git --git-dir="$BARE" show site:index.html)" == "<html>v2</html>" ]] || die "v2 content missing"
+[[ "$(git --git-dir="$BARE" show site:index.html)" == *"PAGE_V2"* ]] || die "v2 content missing"
 [[ "$(git --git-dir="$BARE" ls-tree -r --name-only site)" == "index.html" ]] || die "v2 tree is not only index.html"
 author2="$(git --git-dir="$BARE" log -1 --format='%an' site)"
 email2="$(git --git-dir="$BARE" log -1 --format='%ae' site)"
@@ -106,7 +121,7 @@ set -e
 [[ "$(git --git-dir="$BARE" rev-parse site)" == "$SECOND" ]] || die "failed deploy moved the branch"
 
 echo "deploy: missing key fails before cloning"
-printf '<html>v2</html>\n' > "$SITE/index.html"
+write_page "$SITE/index.html" "PAGE_V2"
 fresh="$TMP/no-clone"
 set +e
 key_out="$(
@@ -231,5 +246,67 @@ fi
 grep -q 'IdentitiesOnly=yes' "$DEPLOY" || die "ssh command missing IdentitiesOnly"
 grep -q 'StrictHostKeyChecking=accept-new' "$DEPLOY" || die "ssh command missing StrictHostKeyChecking"
 grep -q 'assert_only_index_html' "$DEPLOY" || die "deploy script does not call the tree guard"
+grep -q 'assert_publishable_index' "$DEPLOY" || die "deploy script does not call the page guard"
+
+echo "deploy: incomplete page is refused and the branch stays"
+held="$(git --git-dir="$BARE" rev-parse site)"
+# shellcheck disable=SC1090
+(
+  source "$DEPLOY"
+  assert_publishable_index "$SITE/index.html" "$VERSION"
+)
+printf '<html>short</html>\n' > "$SITE/index.html"
+set +e
+tiny_err="$(
+  # shellcheck disable=SC1090
+  source "$DEPLOY"
+  assert_publishable_index "$SITE/index.html" "$VERSION" 2>&1
+)"
+tiny_rc=$?
+set -e
+[[ "$tiny_rc" -ne 0 ]] || die "tiny page should fail"
+[[ "$tiny_err" == *"refusing to publish"* && "$tiny_err" == *"minimum"* ]] || die "tiny error: $tiny_err"
+
+{
+  printf '<!DOCTYPE html>\n<html lang="en">\n<body>\n<p>Version %s</p>\n' "$VERSION"
+  printf '%5000s\n' ''
+  printf '</body>\n'
+} > "$SITE/index.html"
+set +e
+open_err="$(
+  # shellcheck disable=SC1090
+  source "$DEPLOY"
+  assert_publishable_index "$SITE/index.html" "$VERSION" 2>&1
+)"
+open_rc=$?
+set -e
+[[ "$open_rc" -ne 0 ]] || die "page missing </html> should fail"
+[[ "$open_err" == *"missing closing </html>"* ]] || die "open error: $open_err"
+
+{
+  printf '<!DOCTYPE html>\n<html lang="en">\n<body>\n<p>no version here</p>\n'
+  printf '%5000s\n' ''
+  printf '</body>\n</html>\n'
+} > "$SITE/index.html"
+set +e
+ver_err="$(
+  # shellcheck disable=SC1090
+  source "$DEPLOY"
+  assert_publishable_index "$SITE/index.html" "$VERSION" 2>&1
+)"
+ver_rc=$?
+set -e
+[[ "$ver_rc" -ne 0 ]] || die "page missing the version should fail"
+[[ "$ver_err" == *"does not contain site version"* ]] || die "version error: $ver_err"
+
+set +e
+deploy_err="$(run_deploy 2>&1)"
+deploy_rc=$?
+set -e
+[[ "$deploy_rc" -ne 0 ]] || die "deploy of an incomplete page should fail"
+[[ "$deploy_err" == *"refusing to publish"* ]] || die "deploy error: $deploy_err"
+[[ "$(git --git-dir="$BARE" rev-parse site)" == "$held" ]] || die "incomplete page moved the branch"
+
+write_page "$SITE/index.html" "PAGE_V2"
 
 echo "deploy smoke test passed"

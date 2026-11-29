@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -102,9 +103,22 @@ def render_drives(
 
 
 def write_site(path: Path, html_text: str) -> Path:
+    """Write index.html via a temp file in the same directory, then replace.
+
+    A failure before the replace leaves any previous index.html in place.
+    """
     path.mkdir(parents=True, exist_ok=True)
     index = path / "index.html"
-    index.write_text(html_text, encoding="utf-8")
+    tmp = index.with_name(f".{index.name}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8") as handle:
+            handle.write(html_text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, index)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
     return index
 
 
@@ -603,7 +617,7 @@ _PAGE = """<!DOCTYPE html>
       font-size: 0.95rem;
       font-weight: 650;
     }}
-    @media (max-width: 45em) {{
+    @media (max-width: 72em) {{
       .columns {{
         display: flex;
         flex-direction: column;

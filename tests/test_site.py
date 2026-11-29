@@ -3,10 +3,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+from helpers import drive_row
+
 from op_usage import SITE_VERSION
 from op_usage.aggregate import aggregate_commits
 from op_usage.pipeline import load_fixture_drives
-from op_usage.site import render_site
+from op_usage.site import commit_url, render_drives, render_site, write_site
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "drives.json"
 
@@ -43,7 +46,7 @@ def test_demo_html_lists_qualified_commits_newest_first() -> None:
     assert "color-scheme: dark" in html
     assert 'name="text-scale" content="scale"' in html
     assert 'scope="col">Branch' in html
-    assert "@media (max-width: 45em)" in html
+    assert "@media (max-width: 72em)" in html
     assert 'aria-label="5 nightly-togo 7c3a91b drives"' in html
     assert "<h1" not in html
 
@@ -62,3 +65,90 @@ def test_generated_html_shows_version() -> None:
     assert marker in html
     assert html.index("Updated 2026-09-11 03:00 PDT") < html.index(marker)
     assert html.index(marker) < html.index("<script>")
+
+
+_FORK = "https://github.com/keenin/openpilot.git/"
+_SHA = "a" * 40
+
+
+def test_commit_url_uses_the_parsed_remote() -> None:
+    assert commit_url(_FORK, _SHA) == f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    assert commit_url("github.com/keenin/openpilot", _SHA) == (
+        f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    )
+    assert commit_url("ssh://git@github.com/keenin/openpilot.git", _SHA) == (
+        f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    )
+    assert commit_url("git@github.com:keenin/openpilot.git", _SHA) == (
+        f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    )
+    assert commit_url("", _SHA) is None
+    assert commit_url("git@gitlab.com:keenin/openpilot.git", _SHA) is None
+    assert commit_url(_FORK, "") is None
+
+
+def test_parsed_remote_renders_the_existing_hash_link() -> None:
+    when = datetime(2026, 9, 11, 10, 0, tzinfo=timezone.utc)
+    drives = [
+        drive_row(
+            route_name="dongle|fork",
+            git_commit=_SHA,
+            git_branch="fork-branch",
+            git_remote="github.com/keenin/openpilot",
+            start_time_utc_ms=3_000,
+        ),
+        drive_row(
+            route_name="dongle|blank",
+            git_commit="b" * 40,
+            git_branch="blank-branch",
+            git_remote="",
+            start_time_utc_ms=2_000,
+        ),
+        drive_row(
+            route_name="dongle|other-host",
+            git_commit="c" * 40,
+            git_branch="other-host",
+            git_remote="git@gitlab.com:keenin/openpilot.git",
+            start_time_utc_ms=1_000,
+        ),
+    ]
+    html = render_drives(drives, generated_at=when, display_tz="UTC")
+    linked = (
+        f'<a class="hash" href="https://github.com/keenin/openpilot/commit/{_SHA}" '
+        f'title="{_SHA}" target="_blank" rel="noopener noreferrer">{_SHA[:7]}</a>'
+    )
+    assert linked in html
+    assert f"https://github.com/commaai/openpilot/commit/{'b' * 40}" not in html
+    assert f'<span class="hash" title="{"c" * 40}">{"c" * 7}</span>' in html
+    assert 'class="hash"' in html
+
+
+def test_write_site_failure_leaves_the_previous_page(tmp_path, monkeypatch) -> None:
+    index = write_site(tmp_path, "<html>old</html>")
+    assert index.name == "index.html"
+    assert index.read_text(encoding="utf-8") == "<html>old</html>"
+
+    def boom(_fd: int) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("op_usage.site.os.fsync", boom)
+    with pytest.raises(OSError, match="disk full"):
+        write_site(tmp_path, "<html>new</html>")
+    assert index.read_text(encoding="utf-8") == "<html>old</html>"
+    assert not (tmp_path / ".index.html.tmp").exists()
+
+    monkeypatch.undo()
+
+    def no_replace(*_args, **_kwargs) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr("op_usage.site.os.replace", no_replace)
+    with pytest.raises(OSError, match="replace failed"):
+        write_site(tmp_path, "<html>new</html>")
+    assert index.read_text(encoding="utf-8") == "<html>old</html>"
+    assert not (tmp_path / ".index.html.tmp").exists()
+
+    monkeypatch.undo()
+    assert write_site(tmp_path, "<html>new</html>") == index
+    assert index.read_text(encoding="utf-8") == "<html>new</html>"
+    assert not (tmp_path / ".index.html.tmp").exists()
