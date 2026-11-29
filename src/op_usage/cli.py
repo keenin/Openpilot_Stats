@@ -127,10 +127,13 @@ def main(argv: list[str] | None = None) -> int:
     report = sub.add_parser(
         "commute-report",
         parents=[shared],
-        help="Print old vs GPS commute counts. Counts only, never coordinates.",
+        help="Print commute counts. Counts only, never coordinates. Read-only.",
         description=(
-            "Compare the route-id list with GPS commute detection. "
-            "Prints counts only. Dates are calendar days in DISPLAY_TZ."
+            "Compare the route-id list with the commute cascade, then "
+            "the previous-end hint. Prints counts, plus one line per "
+            "newly classified drive (local start, miles, reason). "
+            "Never coordinates. Does not write the cache or the site. "
+            "Dates are calendar days in DISPLAY_TZ."
         ),
     )
     report.add_argument("--since", default=None, metavar="YYYY-MM-DD", help="First local day, inclusive.")

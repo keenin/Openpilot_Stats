@@ -69,8 +69,10 @@ def render_drives(
 ) -> str:
     """Group drives and render HTML.
 
-    ``places`` uses GPS, with the route-id list only for drives that have
-    no fix. ``commute_route_ids is None`` and no places file is one table.
+    ``places`` uses the commute cascade (zones, then distance and time,
+    with a missing start filled from the previous drive's stored end).
+    The route-id list is the fallback when a drive has no usable fix.
+    ``commute_route_ids is None`` and no places file is one table.
     A route-id set, including an empty one, splits commute vs non-commute.
     Combined is the unsplit groups: every drive the single table would
     have shown. Coordinates are not written into the page.
@@ -92,6 +94,7 @@ def render_drives(
             places,
             endpoints_by_route or {},
             ids,
+            display_tz=display_tz,
         )
     return render_site(
         commits,
