@@ -145,22 +145,28 @@ _SINGLE_DRIVE = "single drive, no reliability data"
 
 
 def engaged_reliability(commit: CommitRow) -> str | None:
-    """Average per-drive engage % and a 95% interval, or the single-drive label.
+    """Time-weighted engage % and a 95% range, or the single-drive label.
 
-    Each drive uses ``DriveView.engage_pct``: engaged time divided by the
-    same denominator as the Engage % column (not-in-park, or wall-clock
-    when that integral is missing). The column itself is the pooled ratio,
-    sum of engaged time over sum of those denominators, so this line says
-    it is the average per drive. One drive returns that drive's percentage
-    and the label, with no ± figure. None means there is nothing to add.
-    The half-width is not clipped at 0 or 100.
+    The mean weights each drive by its Engage % denominator (not-in-park
+    seconds, or wall-clock when that integral is missing), so the number
+    matches the Engage % column for the same drives. The range is a
+    Student-t interval on the logit of each drive's percentage, transformed
+    back to percent, so the ends stay inside 0–100. One drive returns that
+    drive's percentage and the label, with no range. None means there is
+    nothing to add (no drives, or the weights sum to zero).
     """
-    interval = mean_interval(tuple(d.engage_pct for d in commit.drives))
+    interval = mean_interval(
+        tuple(d.engage_pct for d in commit.drives),
+        tuple(d.not_in_park_time_s for d in commit.drives),
+    )
     if interval.n == 1:
         return f"{format_pct(interval.mean)} {_SINGLE_DRIVE}"
-    if interval.half_width is None:
+    if interval.low is None or interval.high is None:
         return None
-    return f"avg per drive {format_pct(interval.mean)} ± {interval.half_width:.1f} pts"
+    return (
+        f"avg per drive {format_pct(interval.mean)} "
+        f"(range {format_pct(interval.low)}-{format_pct(interval.high)})"
+    )
 
 
 @dataclass(frozen=True)
@@ -367,7 +373,7 @@ _THEAD = """      <thead>
           <th scope="col">Miles</th>
           <th scope="col">Engaged time</th>
           <th scope="col" title="Connect gray / selfdriveState.overriding while engaged">Override</th>
-          <th scope="col" title="engaged time / time not in Park, summed for the group. The line under the row is the average per drive and a 95% confidence interval">Engage %</th>
+          <th scope="col" title="engaged time / time not in Park, summed for the group. The line under the row is the time-weighted average and a 95% confidence range">Engage %</th>
         </tr>
       </thead>"""
 
@@ -640,7 +646,7 @@ _PAGE = """<!DOCTYPE html>
 {body}
     <p class="updated">Updated {stamp}</p>
     <p class="updated">Override is Connect gray (selfdriveState.overriding) while engaged, in seconds.</p>
-    <p class="updated">When a group has two or more drives, the line under the row is the average engage percentage per drive and a 95% confidence interval, in percentage points. The Engage % column sums engaged time and time not in park for the group. One drive has no interval. Drives on the same route are correlated, so the real uncertainty is larger than this interval.</p>
+    <p class="updated">When a group has two or more drives, the line under the row is a 95% confidence range around the time-weighted average engage percentage, the same ratio as the Engage % column. One drive has no range. Drives on the same route are correlated, so the real uncertainty is larger than this range.</p>
     <p class="updated">Version {version}</p>
   </main>
   <script>
