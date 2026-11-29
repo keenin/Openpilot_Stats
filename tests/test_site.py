@@ -3,10 +3,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
+from helpers import drive_row
+
 from op_usage import SITE_VERSION
 from op_usage.aggregate import aggregate_commits
 from op_usage.pipeline import load_fixture_drives
-from op_usage.site import render_site
+from op_usage.site import commit_url, render_drives, render_site
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "drives.json"
 
@@ -62,3 +64,59 @@ def test_generated_html_shows_version() -> None:
     assert marker in html
     assert html.index("Updated 2026-09-11 03:00 PDT") < html.index(marker)
     assert html.index(marker) < html.index("<script>")
+
+
+_FORK = "https://github.com/keenin/openpilot.git/"
+_SHA = "a" * 40
+
+
+def test_commit_url_uses_the_parsed_remote() -> None:
+    assert commit_url(_FORK, _SHA) == f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    assert commit_url("github.com/keenin/openpilot", _SHA) == (
+        f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    )
+    assert commit_url("ssh://git@github.com/keenin/openpilot.git", _SHA) == (
+        f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    )
+    assert commit_url("git@github.com:keenin/openpilot.git", _SHA) == (
+        f"https://github.com/keenin/openpilot/commit/{_SHA}"
+    )
+    assert commit_url("", _SHA) is None
+    assert commit_url("git@gitlab.com:keenin/openpilot.git", _SHA) is None
+    assert commit_url(_FORK, "") is None
+
+
+def test_parsed_remote_renders_the_existing_hash_link() -> None:
+    when = datetime(2026, 9, 11, 10, 0, tzinfo=timezone.utc)
+    drives = [
+        drive_row(
+            route_name="dongle|fork",
+            git_commit=_SHA,
+            git_branch="fork-branch",
+            git_remote="github.com/keenin/openpilot",
+            start_time_utc_ms=3_000,
+        ),
+        drive_row(
+            route_name="dongle|blank",
+            git_commit="b" * 40,
+            git_branch="blank-branch",
+            git_remote="",
+            start_time_utc_ms=2_000,
+        ),
+        drive_row(
+            route_name="dongle|other-host",
+            git_commit="c" * 40,
+            git_branch="other-host",
+            git_remote="git@gitlab.com:keenin/openpilot.git",
+            start_time_utc_ms=1_000,
+        ),
+    ]
+    html = render_drives(drives, generated_at=when, display_tz="UTC")
+    linked = (
+        f'<a class="hash" href="https://github.com/keenin/openpilot/commit/{_SHA}" '
+        f'title="{_SHA}" target="_blank" rel="noopener noreferrer">{_SHA[:7]}</a>'
+    )
+    assert linked in html
+    assert f"https://github.com/commaai/openpilot/commit/{'b' * 40}" not in html
+    assert f'<span class="hash" title="{"c" * 40}">{"c" * 7}</span>' in html
+    assert 'class="hash"' in html

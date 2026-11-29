@@ -9,8 +9,11 @@ from op_usage.cache import Cache
 from op_usage.config import Settings
 from op_usage.pipeline import generate_from_cache
 from op_usage.weights import (
+    DEFAULT_REPO,
     MISSING_WEIGHTS,
     fingerprint_from_contents,
+    github_owner_repo,
+    github_repo_from_remote,
     make_weights_lookup,
     GitHubWeightsClient,
 )
@@ -188,4 +191,80 @@ def test_generate_merges_master_via_lookup(tmp_path, monkeypatch) -> None:
     assert "aaaaaaa…bbbbbbb" in html
     assert html.count('class="commit"') == 1
     assert "aaaaaaa111111111111111111111111111111111 … bbbbbbb222222222222222222222222222222222" in html
+
+
+_REMOTE_FORMS = (
+    "github.com/keenin/openpilot",
+    "github.com/keenin/openpilot.git",
+    "github.com/keenin/openpilot/",
+    "github.com/keenin/openpilot.git/",
+    "git@github.com:keenin/openpilot",
+    "git@github.com:keenin/openpilot.git",
+    "https://github.com/keenin/openpilot",
+    "https://github.com/keenin/openpilot.git",
+    "https://github.com/keenin/openpilot/",
+    "https://github.com/keenin/openpilot.git/",
+    "ssh://git@github.com/keenin/openpilot",
+    "ssh://git@github.com/keenin/openpilot.git",
+    "ssh://git@github.com/keenin/openpilot/",
+    "ssh://git@github.com/keenin/openpilot.git/",
+    "  https://github.com/keenin/openpilot.git/  ",
+)
+
+
+def test_github_owner_repo_parses_every_stored_form() -> None:
+    for remote in _REMOTE_FORMS:
+        assert github_owner_repo(remote) == "keenin/openpilot", remote
+    # The trailing slash used to leave the .git suffix on the repo name.
+    assert github_owner_repo("https://github.com/o/r.git/") == "o/r"
+    assert github_owner_repo("https://github.com/o/r.git/") != "o/r.git"
+
+
+def test_unparseable_remote_is_not_commaai_and_blank_remote_is() -> None:
+    assert github_owner_repo("") is None
+    assert github_owner_repo("   ") is None
+    assert github_repo_from_remote("") == DEFAULT_REPO
+    assert github_repo_from_remote("   ") == DEFAULT_REPO
+
+    unparsed = (
+        "not-a-remote",
+        "https://gitlab.com/keenin/openpilot.git",
+        "git@github.com:onlyone",
+        "https://github.com/keenin/openpilot/extra",
+        "ssh://git@github.com:keenin/openpilot.git",
+        "git@gitlab.com:keenin/openpilot.git",
+    )
+    for remote in unparsed:
+        assert github_owner_repo(remote) is None, remote
+        assert github_repo_from_remote(remote) is None, remote
+        assert github_repo_from_remote(remote) != DEFAULT_REPO
+
+
+def test_weights_lookup_uses_the_parsed_repo_only(tmp_path) -> None:
+    class _Client:
+        def __init__(self) -> None:
+            self.repos: list[str] = []
+            self.disabled = False
+
+        def lookup(self, repo, sha):
+            self.repos.append(repo)
+            return f"fp-{repo}", True
+
+    sha = "abc123"
+    client = _Client()
+    with Cache(tmp_path / "c.sqlite") as cache:
+        cache.set_commit_weights(DEFAULT_REPO, sha, "upstream-fp")
+        cache.commit()
+        lookup = make_weights_lookup(cache, client=client)
+        assert lookup(sha, "github.com/keenin/openpilot") == "fp-keenin/openpilot"
+        assert client.repos == ["keenin/openpilot"]
+        assert cache.get_commit_weights("keenin/openpilot", sha) == "fp-keenin/openpilot"
+        assert cache.get_commit_weights(DEFAULT_REPO, sha) == "upstream-fp"
+
+        assert lookup("blanksha", "") == f"fp-{DEFAULT_REPO}"
+        assert client.repos[-1] == DEFAULT_REPO
+
+        assert lookup("badsha", "git@gitlab.com:keenin/openpilot.git") is None
+        assert client.repos == ["keenin/openpilot", DEFAULT_REPO]
+        assert cache.get_commit_weights(DEFAULT_REPO, "badsha") is None
 
