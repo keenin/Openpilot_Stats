@@ -1,8 +1,9 @@
-"""95% confidence interval for the mean engaged time of one branch.
+"""95% confidence interval for the mean per-drive engage percentage.
 
-The inputs are the same per-drive engaged seconds that sum to the group's
-engaged time. Two-tailed Student t with df = n − 1. The sample standard
-deviation uses n − 1. One drive has a mean and no interval.
+Each value is one drive's engage percentage on the same 0–100 scale the
+page uses (engaged time / the engage-% denominator). Two-tailed Student t
+with df = n − 1. The sample standard deviation uses n − 1. One drive has
+a mean and no interval. The half-width is not clipped at 0 or 100.
 
 df = 2 (three drives) is 4.303. The value 3.182 is df = 3, which is four
 drives, not three.
@@ -81,21 +82,23 @@ def _t_approx(df: int) -> float:
 
 @dataclass(frozen=True)
 class MeanInterval:
-    """Mean of per-drive engaged seconds, and the half-width of a 95% CI.
+    """Mean of the per-drive percentages, and the half-width of a 95% CI.
 
-    ``half_width_s`` is None when n < 2. There is no interval to show.
+    ``half_width`` is in the same units as ``mean`` (percentage points when
+    the inputs are engage percentages). It is None when n < 2.
     """
 
     n: int
-    mean_s: float
-    half_width_s: float | None
+    mean: float
+    half_width: float | None
 
 
 def mean_interval(values: list[float] | tuple[float, ...]) -> MeanInterval:
-    """Mean and 95% CI half-width of per-drive engaged seconds.
+    """Mean and 95% CI half-width.
 
     Half-width is t_crit(df = n − 1) × s / sqrt(n), with s the sample
-    standard deviation. n < 2 leaves the half-width unset.
+    standard deviation. n < 2 leaves the half-width unset. Nothing is
+    clipped to a range.
     """
     n = len(values)
     if n == 0:

@@ -1,7 +1,8 @@
-"""95% confidence interval on mean engaged time per branch.
+"""95% confidence interval on the average per-drive engage percentage.
 
-The per-drive input is engaged_time_s, the same seconds that sum to the
-group total shown in the engaged-time cell.
+Each drive's percentage is engaged time / the page's engage-% denominator
+(not-in-park, or wall-clock when that integral is missing). The Engage %
+cell stays the pooled ratio.
 """
 
 from __future__ import annotations
@@ -16,21 +17,24 @@ from helpers import drive_row
 from op_usage import SITE_VERSION
 from op_usage.aggregate import aggregate_commits
 from op_usage.confidence import mean_interval, t_critical_95
-from op_usage.site import format_duration, render_drives, render_site
+from op_usage.site import render_drives, render_site
 
 WHEN = datetime(2026, 9, 11, 10, 0, tzinfo=timezone.utc)
 TZ = "America/Los_Angeles"
 
-# Three drives, spread far enough that df = 2 makes the interval wider than the mean.
-WIDE = (600.0, 1800.0, 3000.0)
-# Twenty drives, one second apart, so the interval is a few seconds.
-TIGHT = tuple(1440.0 + i for i in range(20))
-SOLO = 1446.0
+# 90%, 50%, 10%. Unequal denominators, so the pooled column is not 50%.
+WIDE = ((900.0, 1000.0), (50.0, 100.0), (10.0, 100.0))
+# Ten drives at 90% and ten at 91%. The interval is a fraction of a point.
+TIGHT = tuple((900.0, 1000.0) for _ in range(10)) + tuple((910.0, 1000.0) for _ in range(10))
+SOLO = ((934.0, 1000.0),)
 
 _CORRELATION = (
     "Drives on the same route are correlated, so the real uncertainty "
     "is larger than this interval."
 )
+_WIDE_LINE = "avg per drive 50.0% ± 99.4 pts"
+_TIGHT_LINE = "avg per drive 90.5% ± 0.2 pts"
+_SOLO_LINE = "93.4% single drive, no reliability data"
 
 
 def test_t_critical_known_values() -> None:
@@ -48,37 +52,71 @@ def test_t_critical_known_values() -> None:
 
 
 def test_three_drives_use_df2_and_sample_stdev() -> None:
-    interval = mean_interval(WIDE)
+    pcts = (90.0, 50.0, 10.0)
+    interval = mean_interval(pcts)
     assert interval.n == 3
-    assert interval.mean_s == pytest.approx(1800.0)
-    sample = statistics.stdev(WIDE)
-    population = math.sqrt(sum((x - 1800.0) ** 2 for x in WIDE) / 3)
-    assert sample == pytest.approx(1200.0)
+    assert interval.mean == pytest.approx(50.0)
+    sample = statistics.stdev(pcts)
+    population = math.sqrt(sum((x - 50.0) ** 2 for x in pcts) / 3)
+    assert sample == pytest.approx(40.0)
     assert sample != pytest.approx(population)
     se = sample / math.sqrt(3)
-    assert interval.half_width_s == pytest.approx(t_critical_95(2) * se)
-    assert interval.half_width_s == pytest.approx(4.303 * se)
-    assert interval.half_width_s != pytest.approx(3.182 * se, rel=0.01)
-    assert interval.half_width_s != pytest.approx(1.96 * se, rel=0.01)
-    assert interval.half_width_s > interval.mean_s
+    assert interval.half_width == pytest.approx(t_critical_95(2) * se)
+    assert interval.half_width == pytest.approx(4.303 * se)
+    assert interval.half_width != pytest.approx(3.182 * se, rel=0.01)
+    assert interval.half_width != pytest.approx(1.96 * se, rel=0.01)
+    # Wider than the distance to 0% and to 100%. The displayed ± is not clipped.
+    assert interval.half_width > 50.0
 
 
 def test_twenty_drives_are_tight_and_one_drive_has_no_interval() -> None:
-    tight = mean_interval(TIGHT)
+    tight_pcts = tuple(engaged / nip * 100.0 for engaged, nip in TIGHT)
+    tight = mean_interval(tight_pcts)
     assert tight.n == 20
-    assert tight.half_width_s is not None
-    assert tight.half_width_s / tight.mean_s < 0.01
-    assert tight.half_width_s < mean_interval(WIDE).half_width_s / 100
+    assert tight.mean == pytest.approx(90.5)
+    assert tight.half_width is not None
+    assert tight.half_width / tight.mean < 0.01
+    assert tight.half_width < 1.0
 
-    solo = mean_interval((SOLO,))
+    solo = mean_interval((93.4,))
     assert solo.n == 1
-    assert solo.mean_s == pytest.approx(SOLO)
-    assert solo.half_width_s is None
+    assert solo.mean == pytest.approx(93.4)
+    assert solo.half_width is None
 
 
-def _rows(branch: str, commit: str, engaged: tuple[float, ...], t0: int, *, commute: bool):
+def test_interval_uses_the_page_engage_percentage() -> None:
+    """Missing not-in-park falls back to wall-clock, same as the Engage % cell."""
+    drives = [
+        drive_row(
+            route_name="dongle|wall-a",
+            git_commit="f" * 40,
+            git_branch="wall",
+            start_time_utc_ms=1_000,
+            engaged_time_s=1800.0,
+            not_in_park_time_s=None,
+            total_drive_time_s=3600.0,
+        ),
+        drive_row(
+            route_name="dongle|wall-b",
+            git_commit="f" * 40,
+            git_branch="wall",
+            start_time_utc_ms=2_000,
+            engaged_time_s=3600.0,
+            not_in_park_time_s=None,
+            total_drive_time_s=3600.0,
+        ),
+    ]
+    row = aggregate_commits(drives)[0]
+    assert [d.engage_pct for d in row.drives] == pytest.approx([50.0, 100.0])
+    interval = mean_interval(tuple(d.engage_pct for d in row.drives))
+    assert interval.mean == pytest.approx(75.0)
+    # Pooled column is the same here only because the denominators match.
+    assert row.engage_pct == pytest.approx(75.0)
+
+
+def _rows(branch: str, commit: str, pairs: tuple[tuple[float, float], ...], t0: int, *, commute: bool):
     rows = []
-    for i, seconds in enumerate(engaged):
+    for i, (engaged, not_in_park) in enumerate(pairs):
         kind = "c" if commute else "o"
         rows.append(
             drive_row(
@@ -88,8 +126,8 @@ def _rows(branch: str, commit: str, engaged: tuple[float, ...], t0: int, *, comm
                 start_time_utc_ms=t0 + i * 1000,
                 length_miles=5.0,
                 total_drive_time_s=3600.0,
-                engaged_time_s=seconds,
-                not_in_park_time_s=3000.0,
+                engaged_time_s=engaged,
+                not_in_park_time_s=not_in_park,
             )
         )
     return rows
@@ -102,9 +140,15 @@ def _tbody(page: str, branch: str) -> str:
     return page[tbody_start : page.index("</tbody>", start)]
 
 
+def _note(chunk: str) -> str:
+    start = chunk.index('<span class="reliability">')
+    end = chunk.index("</span>", start)
+    return chunk[start:end]
+
+
 def test_branch_list_shows_wide_tight_and_single_drive() -> None:
     drives = []
-    drives += _rows("solo-one", "s" * 40, (SOLO,), 3_000_000, commute=False)
+    drives += _rows("solo-one", "s" * 40, SOLO, 3_000_000, commute=False)
     drives += _rows("wide-three", "w" * 40, WIDE, 2_000_000, commute=False)
     drives += _rows("tight-twenty", "t" * 40, TIGHT, 1_000_000, commute=False)
     # Fails the junk filter. It must not enter the wide group's interval.
@@ -117,39 +161,47 @@ def test_branch_list_shows_wide_tight_and_single_drive() -> None:
             length_miles=0.2,
             total_drive_time_s=60.0,
             engaged_time_s=99_999.0,
+            not_in_park_time_s=100.0,
         )
     )
     commits = aggregate_commits(drives)
     assert [c.git_branch for c in commits] == ["solo-one", "wide-three", "tight-twenty"]
     assert [c.drive_count for c in commits] == [1, 3, 20]
+    wide_row = commits[1]
+    assert wide_row.engage_pct == pytest.approx(80.0)
+    assert statistics.fmean(d.engage_pct for d in wide_row.drives) == pytest.approx(50.0)
 
     page = render_site(commits, generated_at=WHEN, display_tz=TZ)
     solo = _tbody(page, "solo-one")
     wide = _tbody(page, "wide-three")
     tight = _tbody(page, "tight-twenty")
 
-    assert "24m 06s" in solo
-    assert '<span class="reliability">single drive, no reliability data</span>' in solo
+    assert '<td class="num pct">93.4%</td>' in solo
+    assert f'<span class="reliability">{_SOLO_LINE}</span>' in solo
     assert "±" not in solo
+    assert "avg per drive" not in solo
 
-    se = statistics.stdev(WIDE) / math.sqrt(3)
-    assert format_duration(4.303 * se) == "49m 41s"
-    assert format_duration(3.182 * se) == "36m 45s"
-    assert "1h 30m" in wide
-    assert '<td colspan="8"><span class="reliability">30m 00s ± 49m 41s</span></td>' in wide
-    assert "36m 45s" not in wide
+    assert '<td class="num pct">80.0%</td>' in wide
+    assert f'<span class="reliability">{_WIDE_LINE}</span>' in wide
+    assert "73.5 pts" not in wide
+    assert "45.3 pts" not in wide
     assert "single drive" not in wide
+    # Engaged time stays the group total. The seconds interval is gone.
+    assert "16m 00s" in wide
+    assert "m" not in _note(wide)
 
-    assert "8h 03m" in tight
-    assert '<td colspan="8"><span class="reliability">24m 10s ± 3s</span></td>' in tight
+    assert '<td class="num pct">90.5%</td>' in tight
+    assert f'<span class="reliability">{_TIGHT_LINE}</span>' in tight
     assert "single drive" not in tight
+    assert "5h 01m" in tight
 
-    # Newest qualifying drive still sorts first. A one-drive branch stays listed.
     assert page.index("solo-one") < page.index("wide-three") < page.index("tight-twenty")
     assert _CORRELATION in page
     assert "user-scalable" not in page
     assert "maximum-scale" not in page
     assert ".reliability" in page and "color: var(--muted)" in page
+    assert "± 49m" not in page
+    assert "± 3s" not in page
 
 
 def _slots(page: str, side: str) -> list[str]:
@@ -174,9 +226,9 @@ def _slot(page: str, side: str, branch: str) -> str:
 def test_commute_and_noncommute_intervals_use_that_column() -> None:
     drives = []
     drives += _rows("split-wide", "a" * 40, WIDE, 1_000_000, commute=True)
-    drives += _rows("split-wide", "a" * 40, (900.0,), 1_500_000, commute=False)
+    drives += _rows("split-wide", "a" * 40, ((450.0, 1000.0),), 1_500_000, commute=False)
     drives += _rows("tight-other", "b" * 40, TIGHT, 2_000_000, commute=False)
-    drives += _rows("solo-commute", "c" * 40, (500.0,), 3_000_000, commute=True)
+    drives += _rows("solo-commute", "c" * 40, ((500.0, 1000.0),), 3_000_000, commute=True)
     route_ids = {
         drive.route_name.split("|", 1)[1]
         for drive in drives
@@ -193,33 +245,33 @@ def test_commute_and_noncommute_intervals_use_that_column() -> None:
 
     commute_wide = _slot(page, "commute", "split-wide")
     other_single = _slot(page, "other", "split-wide")
-    assert "1h 30m" in commute_wide
-    assert '<td colspan="8"><span class="reliability">30m 00s ± 49m 41s</span></td>' in commute_wide
+    assert '<td class="num pct">80.0%</td>' in commute_wide
+    assert f'<span class="reliability">{_WIDE_LINE}</span>' in commute_wide
     assert "single drive" not in commute_wide
     assert 'aria-label="3 Commute split-wide aaaaaaa drives"' in commute_wide
     assert "±" not in other_single
-    assert "30m 00s" not in other_single
-    assert "15m 00s" in other_single
-    assert '<span class="reliability">single drive, no reliability data</span>' in other_single
+    assert "avg per drive" not in other_single
+    assert "50.0%" not in other_single
+    assert '<td class="num pct">45.0%</td>' in other_single
+    assert '<span class="reliability">45.0% single drive, no reliability data</span>' in other_single
     assert 'aria-label="1 Non-commute split-wide aaaaaaa drive"' in other_single
 
     other_tight = _slot(page, "other", "tight-other")
-    assert "8h 03m" in other_tight
-    assert '<td colspan="8"><span class="reliability">24m 10s ± 3s</span></td>' in other_tight
+    assert f'<span class="reliability">{_TIGHT_LINE}</span>' in other_tight
     assert "single drive" not in other_tight
     assert all("tight-other" not in chunk for chunk in _slots(page, "commute"))
 
     solo = _slot(page, "commute", "solo-commute")
     assert "±" not in solo
-    assert "8m 20s" in solo
-    assert '<span class="reliability">single drive, no reliability data</span>' in solo
+    assert '<td class="num pct">50.0%</td>' in solo
+    assert '<span class="reliability">50.0% single drive, no reliability data</span>' in solo
     assert all("solo-commute" not in chunk for chunk in _slots(page, "other"))
     assert _CORRELATION in page
 
 
-def test_visible_version_is_1_2_0() -> None:
-    assert SITE_VERSION == "1.2.0"
+def test_visible_version_is_1_2_1() -> None:
+    assert SITE_VERSION == "1.2.1"
     parts = SITE_VERSION.split(".")
     assert len(parts) == 3
     page = render_site([], generated_at=WHEN, display_tz=TZ)
-    assert '<p class="updated">Version 1.2.0</p>' in page
+    assert '<p class="updated">Version 1.2.1</p>' in page
