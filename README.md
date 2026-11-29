@@ -120,6 +120,8 @@ An empty route list, with no places file, means an empty commute section, then e
 
 Click the drive **count** to expand that group (date, miles, engage %). The main view does not list every drive.
 
+The engaged-time cell is that group's total. Under the row, two or more drives show the mean engaged time per drive and a 95% confidence interval, in the same hours and minutes as the rest of the page (`30m 00s ± 49m 41s`). The interval is Student t, two-tailed 95%, df = drives − 1, using the sample standard deviation. One drive shows that drive's engaged time and the words "single drive, no reliability data", and no ± figure. Commute and non-commute each use only the drives in that column. Drives on the same route are correlated, so the real uncertainty is larger than the interval.
+
 
 **Engaged time** is a qlog integral of `logMonoTime` deltas (gaps > 5s skipped): prefer `selfdriveState.enabled` (`Event` `@130`); else `controlsState.enabled` (`@19`, including `deprecated.enabled`). Bundled stub: `Event.valid @67` stays *outside* the union.
 
