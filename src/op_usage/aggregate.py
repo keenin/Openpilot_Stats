@@ -1,8 +1,9 @@
 """Filters, commit grouping, and sort.
 
-A drive is included only if it lasted at least 3 minutes, length >= 1 mile,
-and engaged time > 0. Anything shorter, shorter than a mile, or never
-engaged is left out of every stat.
+A drive is included only if it lasted at least 3 minutes, miles >= 1,
+and engaged time > 0. Miles are the qlog vEgo integral when that parse
+had usable speed, otherwise comma distance. Anything shorter, under a
+mile, or never engaged is left out of every stat.
 A group appears only if it has >= 3 qualifying drives.
 Groups sort by last qualifying drive (newest first) — never by engage %.
 
@@ -81,7 +82,7 @@ def qualifies(
     min_miles: float = MIN_MILES,
     min_duration_s: float = MIN_DURATION_S,
 ) -> bool:
-    if not drive.git_commit or drive.length_miles < min_miles:
+    if not drive.git_commit or drive.miles() < min_miles:
         return False
     if float(drive.total_drive_time_s) < min_duration_s:
         return False
@@ -118,7 +119,7 @@ def to_drive_view(drive: DriveRow) -> DriveView:
     return DriveView(
         route_name=drive.route_name,
         start_time_utc_ms=drive.start_time_utc_ms,
-        length_miles=drive.length_miles,
+        length_miles=drive.miles(),
         engaged_time_s=float(drive.engaged_time_s or 0.0),
         not_in_park_time_s=denominator_s(drive),
         git_branch=drive.git_branch,
@@ -212,7 +213,7 @@ def _commit_row(group: list[DriveRow]) -> CommitRow:
         first_drive_ms=group[0].start_time_utc_ms,
         last_drive_ms=last.start_time_utc_ms,
         drive_count=len(group),
-        total_miles=sum(d.length_miles for d in group),
+        total_miles=sum(d.miles() for d in group),
         engaged_time_s=sum(float(d.engaged_time_s or 0.0) for d in group),
         override_time_s=sum(float(d.override_time_s or 0.0) for d in group),
         not_in_park_time_s=sum(denominator_s(d) for d in group),

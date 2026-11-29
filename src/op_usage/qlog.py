@@ -20,13 +20,14 @@ Fields used:
             cereal GearShifter.park @1 (opendbc car.capnp). Only `park` is
             excluded from the engage-% denominator; unknown and every other
             gear count as not-in-park. parkingBrake is a different signal.
-  Speed   carState.vEgo            (m/s → mph) while engaged, for weighted time
+  Speed   carState.vEgo            (m/s). Integrated for drive miles, and
+                                  converted to mph while engaged for weighted time.
   Set     carState.vCruise (kph) if the reader schema has it; else
           carState.cruiseState.speed (m/s). 255 kph is unset.
 
-Engage time, override time, and not-in-park time are integrals over
-logMonoTime (nanoseconds), not sample counts. Gaps larger than MAX_GAP_S
-are skipped (segment holes). Override is selfdriveState.state == 4
+Engage time, override time, not-in-park time, and vEgo distance are
+integrals over logMonoTime (nanoseconds), not sample counts. Gaps larger
+than MAX_GAP_S are skipped (segment holes). Override is selfdriveState.state == 4
 (OpenpilotState.overriding); preEnabled (1) is not counted. Missing
 selfdriveState samples store NULL override (older controlsState-only logs).
 Weighted engaged time applies the steady-speed nerf to enabled spans only.
@@ -42,6 +43,7 @@ from __future__ import annotations
 import bz2
 import importlib
 import logging
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,13 +55,18 @@ from op_usage.steady import MS_TO_MPH, Tick, set_speed_mph, weighted_engaged_sec
 
 log = logging.getLogger(__name__)
 
-# Bumped when the qlog → sqlite mapping changes (override_time_s).
-PARSER_VERSION = 3
+# Bumped when the qlog → sqlite mapping changes.
+# 4 adds speed_miles (carState.vEgo integral). Engaged / override integrals
+# are unchanged from 3, so a miles-only recompute may stamp 4 without
+# rewriting those columns.
+PARSER_VERSION = 4
 
 # qlogs are decimated; 5s covers typical 1–10 Hz selfdriveState without
-# counting a new ignition as engaged time.
+# counting a new ignition as engaged time. The same gap skips vEgo distance.
 MAX_GAP_S = 5.0
 NS = 1_000_000_000.0
+# International mile. Matches steady.MS_TO_MPH (3600 / 1609.344).
+METERS_PER_MILE = 1609.344
 
 SELFDRIVE_SOURCE = "selfdriveState.enabled"
 CONTROLS_SOURCE = "controlsState.enabled"
@@ -113,6 +120,9 @@ class EngagedResult:
     parser_version: int = PARSER_VERSION
     speed_sample_count: int = 0
     override_time_s: float | None = None
+    # None when vEgo cannot be integrated (fewer than two finite samples,
+    # or every gap larger than MAX_GAP_S). 0.0 is a real integral.
+    speed_miles: float | None = None
 
 
 def decompress_qlog(data: bytes) -> bytes:
@@ -124,6 +134,37 @@ def decompress_qlog(data: bytes) -> bytes:
         with dctx.stream_reader(data) as reader:
             return reader.read()
     return data
+
+
+def integrate_speed_miles(samples: Iterable[MotionSample], max_gap_s: float = MAX_GAP_S) -> float | None:
+    """Integrate carState.vEgo (m/s) into miles. None if nothing can be integrated.
+
+    Same gap rule as engaged_seconds: only intervals with ``0 < dt <= max_gap_s``
+    count, and the speed at the start of the interval is used. Negative vEgo
+    adds nothing (reverse does not shrink the total). A parked trace of zeros
+    returns 0.0. A trace whose gaps are all too large returns None so the
+    caller can keep comma's distance.
+    """
+    ordered = sorted(
+        (
+            sample
+            for sample in samples
+            if sample.v_ego_ms is not None and math.isfinite(sample.v_ego_ms)
+        ),
+        key=lambda sample: sample.log_mono_ns,
+    )
+    if len(ordered) < 2:
+        return None
+    meters = 0.0
+    accepted = 0
+    for start, end in zip(ordered, ordered[1:]):
+        dt = (end.log_mono_ns - start.log_mono_ns) / NS
+        if 0 < dt <= max_gap_s:
+            meters += max(0.0, float(start.v_ego_ms)) * dt
+            accepted += 1
+    if accepted == 0:
+        return None
+    return meters / METERS_PER_MILE
 
 
 def engaged_seconds(samples: Iterable[EnabledSample], max_gap_s: float = MAX_GAP_S) -> float:
@@ -237,6 +278,7 @@ def _result_from_samples(
         parser_version=PARSER_VERSION,
         speed_sample_count=sum(1 for m in motion if m.v_ego_ms is not None),
         override_time_s=_usable_override_s(list(states or [])),
+        speed_miles=integrate_speed_miles(motion),
     )
 
 

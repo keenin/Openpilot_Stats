@@ -21,6 +21,7 @@ from op_usage.commute import load_commute_route_ids
 from op_usage.config import Settings, is_live_cache_path, is_live_site_dir
 from op_usage.gps import fill_gps_cache
 from op_usage.places import places_from_path
+from op_usage.miles import recompute_miles
 from op_usage.qlog import EngagedResult, extract_engaged_time_from_qlogs, load_event_module
 from op_usage.qlog_store import list_local_segments, load_route_qlogs, missing_segments, split_route_name
 from op_usage.site import render_drives, write_site
@@ -311,6 +312,23 @@ def run_pipeline(
                 openpilot_path=settings.openpilot_path,
                 cereal_path=settings.cereal_path,
             )
+            # Older rows keep comma distance until this parser version has
+            # stored a vEgo integral. Local qlogs only; nothing is deleted.
+            miles_stats = recompute_miles(
+                cache,
+                settings.qlog_dir,
+                event_mod=event_mod,
+            )
+            log.info(
+                "recompute-miles updated=%d no_speed=%d skipped_current=%d "
+                "skipped_missing=%d skipped_unparsed=%d failed=%d",
+                miles_stats.updated,
+                miles_stats.no_speed,
+                miles_stats.skipped_current,
+                miles_stats.skipped_missing,
+                miles_stats.skipped_unparsed,
+                miles_stats.failed,
+            )
 
         cache.mark_run()
         cache.commit()
@@ -519,6 +537,7 @@ def _commit_parse_outcome(
         result.steady_frac,
         result.parser_version,
         result.override_time_s,
+        result.speed_miles,
     )
     cache.commit()
     stats.qlogs_parsed += 1
@@ -529,7 +548,7 @@ def _commit_parse_outcome(
     )
     log.info(
         "%s%s engaged=%.1fs override=%s weighted=%s not_in_park=%.1fs source=%s "
-        "samples=%d gear_samples=%d speed_samples=%d parser=%d",
+        "samples=%d gear_samples=%d speed_samples=%d speed_miles=%s parser=%d",
         prefix,
         name,
         result.engaged_time_s,
@@ -548,6 +567,7 @@ def _commit_parse_outcome(
         result.sample_count,
         result.gear_sample_count,
         result.speed_sample_count,
+        f"{result.speed_miles:.2f}" if result.speed_miles is not None else "null",
         result.parser_version,
     )
 

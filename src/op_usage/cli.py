@@ -1,4 +1,4 @@
-"""CLI: demo | backfill | nightly | sync-qlogs | generate | backfill-gps | commute-report | deploy."""
+"""CLI: demo | backfill | nightly | sync-qlogs | generate | backfill-gps | commute-report | miles-report | recompute-miles | deploy."""
 
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ from op_usage.cache import Cache
 from op_usage.commute import build_commute_report, format_commute_report, load_commute_route_ids
 from op_usage.config import load_settings
 from op_usage.gps import fill_gps_cache
+from op_usage.miles import build_miles_report, format_miles_report, recompute_miles
 from op_usage.pipeline import generate_from_cache, run_demo, run_pipeline
+from op_usage.qlog import load_event_module
 from op_usage.places import places_from_path
 from op_usage.qlog_store import run_sync_qlogs
 
@@ -130,6 +132,32 @@ def main(argv: list[str] | None = None) -> int:
     )
     report.add_argument("--since", default=None, metavar="YYYY-MM-DD", help="First local day, inclusive.")
     report.add_argument("--until", default=None, metavar="YYYY-MM-DD", help="Last local day, inclusive.")
+    sub.add_parser(
+        "miles-report",
+        parents=[shared],
+        help="Print comma miles vs qlog vEgo miles. Counts only.",
+        description=(
+            "Read-only. For each cached drive, integrate carState.vEgo from "
+            "local qlogs (same 5s gap skip as engaged time) and compare it "
+            "to comma distance. changed is how many differ by more than 0.5 mi. "
+            "miles_before is the sum of comma distance. miles_after uses the "
+            "vEgo integral when speed samples are usable, otherwise comma distance. "
+            "Prints counts only. Does not write the cache, delete files, or "
+            "download qlogs."
+        ),
+    )
+    sub.add_parser(
+        "recompute-miles",
+        parents=[shared],
+        help="Store vEgo miles for parsed drives still on an older parser version.",
+        description=(
+            "Re-read qlogs already on disk and store qlog_miles. Falls back "
+            "to comma distance when a drive has no usable speed. Does not "
+            "download, and does not delete the sqlite file or the qlog cache. "
+            "Safe to run twice. Then run generate, or wait for nightly, to "
+            "refresh index.html."
+        ),
+    )
     dep = sub.add_parser("deploy", parents=[shared], help="git push site/index.html to branch site")
     dep.add_argument("--dry-run", action="store_true")
 
@@ -199,6 +227,27 @@ def main(argv: list[str] | None = None) -> int:
                 until=until,
             )
         print(text, end="")
+        return 0
+    if args.cmd in ("miles-report", "recompute-miles"):
+        event_mod = load_event_module(settings.openpilot_path, settings.cereal_path)
+        with Cache(settings.cache_path) as cache:
+            if args.cmd == "miles-report":
+                print(
+                    format_miles_report(
+                        build_miles_report(cache, settings.qlog_dir, event_mod=event_mod)
+                    ),
+                    end="",
+                )
+                return 0
+            miles_stats = recompute_miles(cache, settings.qlog_dir, event_mod=event_mod)
+        print(
+            f"recompute-miles updated={miles_stats.updated} "
+            f"no_speed={miles_stats.no_speed} "
+            f"skipped_current={miles_stats.skipped_current} "
+            f"skipped_missing={miles_stats.skipped_missing} "
+            f"skipped_unparsed={miles_stats.skipped_unparsed} "
+            f"failed={miles_stats.failed}"
+        )
         return 0
     if args.cmd in ("sync-qlogs", "download-qlogs"):
         stats = run_sync_qlogs(settings)

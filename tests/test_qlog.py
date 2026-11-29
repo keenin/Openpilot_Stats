@@ -7,13 +7,16 @@ import capnp
 from op_usage.qlog import (
     CONTROLS_SOURCE,
     GEAR_SOURCE,
+    METERS_PER_MILE,
     PARSER_VERSION,
     SELFDRIVE_SOURCE,
     EnabledSample,
+    MotionSample,
     StateSample,
     encode_synthetic_qlog,
     engaged_seconds,
     extract_engaged_time,
+    integrate_speed_miles,
     load_event_module,
     override_seconds,
     pick_source,
@@ -179,6 +182,7 @@ def test_roundtrip_synthetic_qlog_bz2() -> None:
     assert result.parser_version == PARSER_VERSION
     assert result.override_time_s is not None
     assert abs(result.override_time_s - 0.0) < 1e-6
+    assert result.speed_miles is None
 
 
 def test_controls_state_fallback_on_synthetic_qlog() -> None:
@@ -186,6 +190,7 @@ def test_controls_state_fallback_on_synthetic_qlog() -> None:
     assert result.source == CONTROLS_SOURCE
     assert abs(result.engaged_time_s - 5.0) < 1e-6
     assert result.override_time_s is None
+    assert result.speed_miles is None
 
 
 def test_stub_reads_cereal_like_selfdrive_state(tmp_path: Path) -> None:
@@ -384,6 +389,8 @@ def test_weighted_from_vego_and_null_without_speed() -> None:
     assert result.parser_version == PARSER_VERSION
     assert result.steady_frac is not None
     assert result.steady_frac < 0.05
+    assert result.speed_miles is not None
+    assert abs(result.speed_miles - (70.0 * 10.0 / 3600.0)) < 1e-6
     missing = extract_engaged_time(encode_synthetic_qlog(_samples([(8.0, True)]), compress=None))
     assert missing.engaged_time_s > 0
     assert missing.weighted_engaged_time_s is None
@@ -420,3 +427,26 @@ def test_extract_override_from_selfdrive_state() -> None:
         encode_synthetic_qlog([EnabledSample(0, True, SELFDRIVE_SOURCE, state=4)], compress=None)
     )
     assert single.override_time_s is None
+
+
+def test_speed_miles_uses_vego_and_skips_large_gaps() -> None:
+    short = [
+        MotionSample(0, 10.0),
+        MotionSample(4 * NS, 10.0),
+        MotionSample(30 * NS, 10.0),
+    ]
+    miles = integrate_speed_miles(short)
+    assert miles is not None
+    assert abs(miles - (40.0 / METERS_PER_MILE)) < 1e-9
+    assert integrate_speed_miles([MotionSample(0, 10.0), MotionSample(20 * NS, 10.0)]) is None
+    assert integrate_speed_miles([MotionSample(0, 10.0)]) is None
+    assert integrate_speed_miles([]) is None
+    parked = integrate_speed_miles([MotionSample(0, 0.0), MotionSample(2 * NS, 0.0)])
+    assert parked == 0.0
+    reverse = [
+        MotionSample(0, 10.0),
+        MotionSample(2 * NS, -10.0),
+        MotionSample(4 * NS, 0.0),
+    ]
+    assert integrate_speed_miles(reverse) is not None
+    assert abs(integrate_speed_miles(reverse) - (20.0 / METERS_PER_MILE)) < 1e-9

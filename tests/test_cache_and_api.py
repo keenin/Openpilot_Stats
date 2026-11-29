@@ -122,6 +122,7 @@ def test_migrates_drive_columns(tmp_path, version, extra_cols, extra_vals, prese
         assert row.engaged_time_s == 10.0
         for field, value in preserved.items():
             assert getattr(row, field) == value, field
+        assert row.qlog_miles is None
         cache.save_engaged("d|r", 10.0, "selfdriveState.enabled", 20.0, 4.0, 0.6, 3, 12.0)
         saved = cache.get_drive("d|r")
         assert saved is not None
@@ -159,15 +160,29 @@ def test_clear_engaged_parses_scope_and_reparse(tmp_path) -> None:
     with Cache(tmp_path / "c.sqlite") as cache:
         seed_parsed(cache, "keep", engaged=11.0, not_in_park=20.0)
         seed_parsed(cache, "wipe", engaged=9.0, not_in_park=15.0, override=4.0)
+        cache.save_engaged(
+            "keep", 11.0, "selfdriveState.enabled", 20.0, parser_version=3, qlog_miles=4.0
+        )
+        cache.save_engaged(
+            "wipe",
+            9.0,
+            "selfdriveState.enabled",
+            15.0,
+            parser_version=3,
+            override_time_s=4.0,
+            qlog_miles=6.5,
+        )
         assert cache.clear_engaged_parses(route_names=["wipe"]) == 1
         kept, wiped = cache.get_drive("keep"), cache.get_drive("wipe")
         assert kept and kept.qlog_parsed and kept.engaged_time_s == 11.0
+        assert kept.qlog_miles == 4.0
         assert wiped and not wiped.qlog_parsed
         assert wiped.engaged_time_s is None
         assert wiped.not_in_park_time_s is None
         assert wiped.weighted_engaged_time_s is None
         assert wiped.parser_version is None
         assert wiped.override_time_s is None
+        assert wiped.qlog_miles is None
 
         seed_parsed(cache, engaged=0.0, not_in_park=50.0, source="controlsState.enabled")
         existing = cache.get_drive("d|r")
@@ -209,7 +224,7 @@ def test_upsert_keeps_engaged_and_last_known_good(tmp_path) -> None:
                 git_remote=remote,
             )
         )
-        cache.save_engaged("d|r", 42.0, "selfdriveState.enabled", 80.0)
+        cache.save_engaged("d|r", 42.0, "selfdriveState.enabled", 80.0, qlog_miles=6.5)
         cache.upsert_route_meta(
             drive_row(
                 length_miles=12.5,
@@ -223,6 +238,7 @@ def test_upsert_keeps_engaged_and_last_known_good(tmp_path) -> None:
         row = cache.get_drive("d|r")
         assert row is not None
         assert row.length_miles == 12.5
+        assert row.qlog_miles == 6.5
         assert row.engaged_time_s == 42.0
         assert row.qlog_parsed is True
         assert row.engaged_source == "selfdriveState.enabled"
@@ -239,6 +255,7 @@ def test_upsert_keeps_engaged_and_last_known_good(tmp_path) -> None:
         row = cache.get_drive("d|r")
         assert row is not None
         assert row.length_miles == 12.5
+        assert row.qlog_miles == 6.5
         assert row.git_commit == "abcabcabc"
         assert row.git_branch == "nightly"
         assert row.git_remote == remote

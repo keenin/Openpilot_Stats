@@ -14,7 +14,7 @@ Debian box (cron 04:15 PT)
   ├─ JWT + dongle_id from ~/.config/op-usage/credentials.env   # never in git
   ├─ GET comma API route metadata (git_commit, miles, times)
   ├─ sync-qlogs: GET /v1/route/{name}/files → missing qlogs only (rate limit 5/min)
-  ├─ parse engaged time from local ~/.cache/op-usage/qlogs (never Comma in this step)
+  ├─ parse engaged time and vEgo miles from local qlogs (never Comma in this step)
   ├─ SQLite cache (watermark + per-route engaged / not-in-park time)
   ├─ places file (~/.config/op-usage/places.json) for home and work   # never in git
   ├─ old route-id list is only the fallback when a drive has no GPS
@@ -40,7 +40,7 @@ CRON_TZ=America/Los_Angeles
 - **Other branches:** one row per git SHA.
 - **`master` only** (`master`, `origin/master`, `refs/heads/master`): walk qualifying drives in start-time order and split when the driving-model weights fingerprint changes. A SHA that reappears after a different fingerprint is a **new interval**. Weights = blob SHAs of driving ONNX/pkl under `selfdrive/modeld/models` (then `openpilot/selfdrive/modeld/models`), via the GitHub contents API from `git_commit` + `git_remote`, cached in sqlite (including confirmed misses). UI / cars / CI commits do not split the group. Unknown fingerprints stay one-row-per-interval. Commit cell = last SHA (tooltip: first … last). Optional `GITHUB_TOKEN` raises the GitHub rate limit.
 - **Sort** by last qualifying drive, newest first (not engage %).
-- **Engage %** = `engaged_time / not_in_park_time` (group and drill-down use the same sums). API `total_drive_time_s` is fallback only. Miles from API `distance`.
+- **Engage %** = `engaged_time / not_in_park_time` (group and drill-down use the same sums). API `total_drive_time_s` is fallback only. Miles are the qlog integral of `carState.vEgo` when that parse has usable speed; otherwise API `distance`.
 **Commute** uses GPS when `~/.config/op-usage/places.json` exists.
 Set `OP_USAGE_PLACES` to use another path.
 The file stays out of git.
@@ -128,3 +128,13 @@ Click the drive **count** to expand that group (date, miles, engage %). The main
 
 
 **Not-in-park** is `carState.gearShifter != park` with the same gap rules. Only `park` is excluded. No `carState` → API wall-clock. `parkingBrake` is unused. Cereal: `Event.carState @22`, `gearShifter @14`, `GearShifter.park @1`. A 0.0 park integral with engaged time is treated as missing (fall back to wall-clock).
+
+**Miles** are the integral of `carState.vEgo` (m/s) over `logMonoTime`, with the same 5s gap skip. That replaces comma `distance` when at least one interval is inside the gap limit. No usable speed leaves the comma value. Nightly does this for drives still on an older parser version, from qlogs already on disk. To do it before cron, and to see how many past drives move by more than 0.5 mi:
+
+```
+python3 -m op_usage miles-report
+python3 -m op_usage recompute-miles
+python3 -m op_usage generate
+```
+
+`miles-report` only prints counts (`changed`, `miles_before`, `miles_after`). Before is comma distance. After is the vEgo integral when speed is usable, otherwise comma distance. It does not write the cache. `recompute-miles` writes `qlog_miles`. It does not download qlogs and does not delete the cache or the sqlite file. Running it twice changes nothing the second time. The report still compares comma distance to speed after that, so `changed` does not drop to zero just because the page was corrected.
