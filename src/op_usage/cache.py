@@ -5,7 +5,10 @@ parses are explicitly cleared. The 24h end-time window is a listing
 hint (see pipeline), not a nightly re-download trigger.
 total_drive_time_s is API wall-clock; engage % uses not_in_park_time_s
 after a parse. override_time_s is selfdriveState.overriding seconds
-(NULL when those samples are missing). Schema picture is in the README.
+(NULL when those samples are missing). length_miles is comma distance.
+qlog_miles is the vEgo integral when that parse had usable speed, else
+NULL (fall back to length_miles). A metadata upsert does not clear
+qlog_miles. Schema picture is in the README.
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ CREATE TABLE IF NOT EXISTS drives (
   steady_frac REAL,
   parser_version INTEGER,
   override_time_s REAL,
+  qlog_miles REAL,
   qlog_parsed INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
@@ -93,6 +97,13 @@ class DriveRow:
     steady_frac: float | None = None
     parser_version: int | None = None
     override_time_s: float | None = None
+    qlog_miles: float | None = None
+
+    def miles(self) -> float:
+        """Miles for filters and totals. vEgo integral, else comma distance."""
+        if self.qlog_miles is not None:
+            return float(self.qlog_miles)
+        return float(self.length_miles)
 
 
 @dataclass(frozen=True)
@@ -137,6 +148,8 @@ class Cache:
             self._conn.execute("ALTER TABLE drives ADD COLUMN parser_version INTEGER")
         if "override_time_s" not in cols:
             self._conn.execute("ALTER TABLE drives ADD COLUMN override_time_s REAL")
+        if "qlog_miles" not in cols:
+            self._conn.execute("ALTER TABLE drives ADD COLUMN qlog_miles REAL")
 
     def close(self) -> None:
         self._conn.close()
@@ -187,13 +200,14 @@ class Cache:
         steady_frac: float | None = None,
         parser_version: int | None = None,
         override_time_s: float | None = None,
+        qlog_miles: float | None = None,
     ) -> None:
         self._conn.execute(
             """
             UPDATE drives SET
               engaged_time_s = ?, engaged_source = ?, not_in_park_time_s = ?,
               weighted_engaged_time_s = ?, steady_frac = ?, parser_version = ?,
-              override_time_s = ?,
+              override_time_s = ?, qlog_miles = ?,
               qlog_parsed = 1, updated_at = ?
             WHERE route_name = ?
             """,
@@ -205,9 +219,32 @@ class Cache:
                 steady_frac,
                 parser_version,
                 override_time_s,
+                qlog_miles,
                 _now(),
                 route_name,
             ),
+        )
+
+    def save_qlog_miles(
+        self,
+        route_name: str,
+        qlog_miles: float | None,
+        parser_version: int,
+    ) -> None:
+        """Store the vEgo integral and stamp the parser. Leaves engaged times.
+
+        ``qlog_miles`` NULL means this parser found no usable speed, so the
+        page keeps comma ``length_miles``. Does not touch qlog files.
+        """
+        self._conn.execute(
+            """
+            UPDATE drives SET
+              qlog_miles = ?,
+              parser_version = ?,
+              updated_at = ?
+            WHERE route_name = ?
+            """,
+            (qlog_miles, parser_version, _now(), route_name),
         )
 
     def mark_qlog_unparsed(self, route_name: str) -> None:
@@ -233,6 +270,7 @@ class Cache:
               steady_frac = NULL,
               parser_version = NULL,
               override_time_s = NULL,
+              qlog_miles = NULL,
               updated_at = ?
         """
         if route_names is None:
@@ -413,6 +451,8 @@ ON CONFLICT(route_name) DO UPDATE SET
   maxqlog = excluded.maxqlog,
   updated_at = excluded.updated_at
 """
+# qlog_miles is not in the UPDATE. A metadata refresh must not replace a
+# vEgo integral with comma distance.
 
 
 def _drive_values(drive: DriveRow, qlog_parsed: int) -> tuple:
@@ -446,6 +486,7 @@ def _row_to_drive(row: sqlite3.Row) -> DriveRow:
     raw_frac = row["steady_frac"] if "steady_frac" in keys else None
     raw_ver = row["parser_version"] if "parser_version" in keys else None
     raw_override = row["override_time_s"] if "override_time_s" in keys else None
+    raw_qlog_miles = row["qlog_miles"] if "qlog_miles" in keys else None
     return DriveRow(
         route_name=row["route_name"],
         dongle_id=row["dongle_id"],
@@ -466,6 +507,7 @@ def _row_to_drive(row: sqlite3.Row) -> DriveRow:
         steady_frac=None if raw_frac is None else float(raw_frac),
         parser_version=None if raw_ver is None else int(raw_ver),
         override_time_s=None if raw_override is None else float(raw_override),
+        qlog_miles=None if raw_qlog_miles is None else float(raw_qlog_miles),
     )
 
 

@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from helpers import drive_row, seed_local_qlogs, seed_parsed
+from helpers import drive_row, seed_local_qlogs, seed_parsed, speed_qlog
+from op_usage.aggregate import qualifies
 from op_usage.cache import Cache
 from op_usage.config import Settings
 from op_usage.pipeline import LATE_UPLOAD_HOURS, _coalesce_start_windows, run_pipeline
@@ -549,6 +550,7 @@ def _engaged_fields(row):
         row.override_time_s,
         row.engaged_source,
         row.qlog_parsed,
+        row.qlog_miles,
     )
 
 
@@ -606,5 +608,109 @@ def test_parse_jobs_matches_serial_engaged_and_weighted(tmp_path, monkeypatch) -
     assert weighted is not None
     assert weighted.weighted_engaged_time_s is not None
     assert weighted.weighted_engaged_time_s > 0
+
+
+def test_parse_stores_speed_miles_when_comma_distance_is_short(tmp_path, monkeypatch) -> None:
+    route = _route(
+        fullname="deadbeefcafebabe|short-gps",
+        distance=0.5,
+        maxqlog=0,
+        segment_end_times=[_SEP1_MS + 600_000],
+    )
+    fake = _QlogClient([route])
+    fake.blob = speed_qlog(600.0, 6.0)
+    stats, settings = _run(
+        tmp_path,
+        monkeypatch,
+        fake,
+        [],
+        None,
+        backfill=True,
+        seed_qlogs=True,
+    )
+    assert fake.qlog_calls == 0
+    assert stats.qlogs_parsed == 1
+    assert settings.cache_path.is_file()
+    row = _get(settings, route["fullname"])
+    assert row is not None and row.qlog_parsed
+    assert abs(row.length_miles - 0.5) < 1e-9
+    assert row.qlog_miles is not None and abs(row.qlog_miles - 6.0) < 0.02
+    assert abs(row.miles() - 6.0) < 0.02
+    assert qualifies(row)
+
+
+def test_backfill_recomputes_stale_miles_without_download(tmp_path, monkeypatch) -> None:
+    from op_usage.qlog_store import segment_path
+
+    name = "deadbeefcafebabe|cached-short-gps"
+    preview = _settings(tmp_path)
+    seed_local_qlogs(preview.qlog_dir, name, speed_qlog(600.0, 6.0), maxqlog=0, dongle_id="deadbeefcafebabe")
+    qlog_path = segment_path(preview.qlog_dir, "deadbeefcafebabe", "cached-short-gps", 0)
+    raw = qlog_path.read_bytes()
+
+    def seed(cache) -> None:
+        cache.upsert_route_meta(
+            drive_row(
+                route_name=name,
+                dongle_id="deadbeefcafebabe",
+                length_miles=0.5,
+                total_drive_time_s=600.0,
+                maxqlog=0,
+                qlog_parsed=False,
+                engaged_time_s=None,
+                git_commit="abc123",
+                git_branch="master",
+                start_time_utc_ms=1_000,
+                end_time_utc_ms=601_000,
+            )
+        )
+        cache.save_engaged(name, 500.0, "selfdriveState.enabled", 580.0, parser_version=3)
+
+    fake = _QlogClient([])
+    stats, settings = _run(tmp_path, monkeypatch, fake, [seed], None, backfill=True)
+    assert fake.qlog_calls == 0
+    assert stats.qlogs_parsed == 0
+    assert settings.cache_path.is_file()
+    assert qlog_path.is_file() and qlog_path.read_bytes() == raw
+    row = _get(settings, name)
+    assert row is not None
+    assert row.length_miles == 0.5
+    assert row.engaged_time_s == 500.0
+    assert row.qlog_parsed is True
+    assert row.parser_version == PARSER_VERSION
+    assert row.qlog_miles is not None and abs(row.qlog_miles - 6.0) < 0.02
+    assert qualifies(row)
+
+
+def test_metadata_only_does_not_recompute_miles(tmp_path, monkeypatch) -> None:
+    name = "deadbeefcafebabe|leave-comma"
+    preview = _settings(tmp_path)
+    seed_local_qlogs(preview.qlog_dir, name, speed_qlog(600.0, 6.0), maxqlog=0, dongle_id="deadbeefcafebabe")
+
+    def seed(cache) -> None:
+        cache.upsert_route_meta(
+            drive_row(
+                route_name=name,
+                dongle_id="deadbeefcafebabe",
+                length_miles=0.5,
+                total_drive_time_s=600.0,
+                maxqlog=0,
+                qlog_parsed=False,
+                engaged_time_s=None,
+                start_time_utc_ms=1_000,
+                end_time_utc_ms=601_000,
+            )
+        )
+        cache.save_engaged(name, 500.0, "selfdriveState.enabled", 580.0, parser_version=3)
+
+    fake = _QlogClient([])
+    _run(tmp_path, monkeypatch, fake, [seed], None, backfill=True, metadata_only=True)
+    assert fake.qlog_calls == 0
+    row = _get(_settings(tmp_path), name)
+    assert row is not None
+    assert row.qlog_miles is None
+    assert row.parser_version == 3
+    assert row.length_miles == 0.5
+    assert row.engaged_time_s == 500.0
 
 

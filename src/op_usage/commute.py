@@ -146,7 +146,7 @@ def drop_reasons(drive: DriveRow) -> tuple[str, ...]:
     reasons: list[str] = []
     if float(drive.total_drive_time_s) < MIN_DURATION_S:
         reasons.append("under_3_min")
-    if float(drive.length_miles) < MIN_MILES:
+    if drive.miles() < MIN_MILES:
         reasons.append("under_1_mile")
     if (drive.engaged_time_s or 0.0) <= 0:
         reasons.append("never_engaged")
@@ -155,7 +155,7 @@ def drop_reasons(drive: DriveRow) -> tuple[str, ...]:
 
 def included_before(drive: DriveRow) -> bool:
     """Old include rule: at least 1 mile and openpilot engaged. No 3-minute cut."""
-    if not drive.git_commit or drive.length_miles < MIN_MILES:
+    if not drive.git_commit or drive.miles() < MIN_MILES:
         return False
     return (drive.engaged_time_s or 0.0) > 0
 

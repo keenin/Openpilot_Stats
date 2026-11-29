@@ -3,8 +3,28 @@ from __future__ import annotations
 from pathlib import Path
 
 from op_usage.cache import DriveRow
-from op_usage.qlog import encode_synthetic_qlog
+from op_usage.qlog import GEAR_SOURCE, SELFDRIVE_SOURCE, EnabledSample, encode_synthetic_qlog
 from op_usage.qlog_store import segment_path, split_route_name, write_qlog_atomic
+
+# Same mile engaged_seconds uses via MS_TO_MPH. dt must stay within the 5s gap.
+_METERS_PER_MILE = 1609.344
+_NS = 1_000_000_000
+
+
+def speed_qlog(duration_s: float, miles: float, dt: float = 5.0) -> bytes:
+    """Synthetic qlog whose constant vEgo integrates to ``miles`` over ``duration_s``.
+
+    ``dt`` has to be at most the parser's 5s gap or the integral skips every step.
+    """
+    v_ms = miles * _METERS_PER_MILE / duration_s
+    samples: list[EnabledSample] = []
+    t = 0.0
+    while t <= duration_s + 1e-9:
+        ns = int(round(t * _NS))
+        samples.append(EnabledSample(ns, True, SELFDRIVE_SOURCE))
+        samples.append(EnabledSample(ns, True, GEAR_SOURCE, v_ego_ms=v_ms))
+        t += dt
+    return encode_synthetic_qlog(samples, compress=None)
 
 
 def drive_row(**kwargs) -> DriveRow:
