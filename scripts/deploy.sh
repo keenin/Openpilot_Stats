@@ -37,6 +37,45 @@ assert_safe_worktree() {
   esac
 }
 
+# Generated pages are far larger than this. A smaller file was cut off.
+MIN_INDEX_BYTES=4096
+
+# Same string src/op_usage/__init__.py stores as SITE_VERSION.
+read_site_version() {
+  local init=$1
+  local version
+  version="$(sed -n 's/^SITE_VERSION = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"$/\1/p' "$init")"
+  if [[ -z "$version" ]]; then
+    echo "could not read SITE_VERSION from $init" >&2
+    exit 1
+  fi
+  printf '%s\n' "$version"
+}
+
+# Refuse a page that is too small, missing </html>, or missing SITE_VERSION.
+assert_publishable_index() {
+  local file=$1
+  local version=$2
+  local size
+  if [[ ! -f "$file" ]]; then
+    echo "missing $file — run: python3 -m op_usage generate (or demo)" >&2
+    exit 1
+  fi
+  size="$(wc -c < "$file" | tr -d '[:space:]')"
+  if [[ "$size" -lt "$MIN_INDEX_BYTES" ]]; then
+    echo "refusing to publish $file: ${size} bytes is under the ${MIN_INDEX_BYTES} byte minimum (page looks truncated)" >&2
+    exit 1
+  fi
+  if ! grep -q '</html>' "$file"; then
+    echo "refusing to publish $file: missing closing </html> tag (page looks truncated)" >&2
+    exit 1
+  fi
+  if ! grep -F -q -- "$version" "$file"; then
+    echo "refusing to publish $file: does not contain site version ${version}" >&2
+    exit 1
+  fi
+}
+
 # The commit tree must be exactly one file, index.html.
 assert_only_index_html() {
   local repo=$1
@@ -54,7 +93,7 @@ assert_only_index_html() {
 }
 
 deploy_main() {
-  local root site repo remote key name email stamp
+  local root site repo remote key name email stamp version
   local root_phys repo_phys toplevel key_mode quoted_key
 
   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,6 +102,8 @@ deploy_main() {
     echo "missing $site/index.html — run: python3 -m op_usage generate (or demo)" >&2
     exit 1
   fi
+  version="$(read_site_version "$root/src/op_usage/__init__.py")"
+  assert_publishable_index "$site/index.html" "$version"
   site="$(cd "$site" && pwd)"
 
   repo="$(expand_tilde "${OP_USAGE_SITE_REPO_DIR:-$HOME/.cache/op-usage/site-repo}")"
@@ -141,6 +182,7 @@ deploy_main() {
   # The branch holds only the page. Drop every other worktree entry.
   find "$repo_phys" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
   cp -f -- "$site/index.html" "$repo_phys/index.html"
+  assert_publishable_index "$repo_phys/index.html" "$version"
   git -C "$repo_phys" add -A
   assert_only_index_html "$repo_phys"
 

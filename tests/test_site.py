@@ -3,12 +3,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
 from helpers import drive_row
 
 from op_usage import SITE_VERSION
 from op_usage.aggregate import aggregate_commits
 from op_usage.pipeline import load_fixture_drives
-from op_usage.site import commit_url, render_drives, render_site
+from op_usage.site import commit_url, render_drives, render_site, write_site
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "drives.json"
 
@@ -120,3 +121,34 @@ def test_parsed_remote_renders_the_existing_hash_link() -> None:
     assert f"https://github.com/commaai/openpilot/commit/{'b' * 40}" not in html
     assert f'<span class="hash" title="{"c" * 40}">{"c" * 7}</span>' in html
     assert 'class="hash"' in html
+
+
+def test_write_site_failure_leaves_the_previous_page(tmp_path, monkeypatch) -> None:
+    index = write_site(tmp_path, "<html>old</html>")
+    assert index.name == "index.html"
+    assert index.read_text(encoding="utf-8") == "<html>old</html>"
+
+    def boom(_fd: int) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("op_usage.site.os.fsync", boom)
+    with pytest.raises(OSError, match="disk full"):
+        write_site(tmp_path, "<html>new</html>")
+    assert index.read_text(encoding="utf-8") == "<html>old</html>"
+    assert not (tmp_path / ".index.html.tmp").exists()
+
+    monkeypatch.undo()
+
+    def no_replace(*_args, **_kwargs) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr("op_usage.site.os.replace", no_replace)
+    with pytest.raises(OSError, match="replace failed"):
+        write_site(tmp_path, "<html>new</html>")
+    assert index.read_text(encoding="utf-8") == "<html>old</html>"
+    assert not (tmp_path / ".index.html.tmp").exists()
+
+    monkeypatch.undo()
+    assert write_site(tmp_path, "<html>new</html>") == index
+    assert index.read_text(encoding="utf-8") == "<html>new</html>"
+    assert not (tmp_path / ".index.html.tmp").exists()
