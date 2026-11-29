@@ -46,7 +46,7 @@ def test_demo_html_lists_qualified_commits_newest_first() -> None:
     assert "color-scheme: dark" in html
     assert 'name="text-scale" content="scale"' in html
     assert 'scope="col">Branch' in html
-    assert "@media (max-width: 45em)" in html
+    assert "@media (max-width: 72em)" in html
     assert 'aria-label="5 nightly-togo 7c3a91b drives"' in html
     assert "<h1" not in html
 

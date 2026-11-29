@@ -617,7 +617,7 @@ _PAGE = """<!DOCTYPE html>
       font-size: 0.95rem;
       font-weight: 650;
     }}
-    @media (max-width: 45em) {{
+    @media (max-width: 72em) {{
       .columns {{
         display: flex;
         flex-direction: column;
