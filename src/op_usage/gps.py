@@ -2,14 +2,19 @@
 
 One drive is one route. Nothing stitches routes together.
 
-The start fix is the first valid ``gpsLocationExternal`` in segment 0.
-The end fix is the last valid fix in segment ``maxqlog``.
+The start fix is the first valid ``gpsLocationExternal`` in the first
+three segments. The end fix is the last valid fix in the last three.
+Scanning stops at the first segment that has a fix. It does not read
+every segment.
+
 A fix is valid when ``flags`` bit 0 is set or ``hasFix`` is true, and the
 coordinates are finite and in range.
 
-Results are cached on the route, including a no-GPS result. A route that
-is already cached is not read again. Incomplete qlogs are skipped so a
-later sync can fill them.
+Results are cached on the route, including a no-GPS result. Nightly does
+not read a route that already has a row. ``backfill-gps`` re-reads an
+older row that still has no usable fix, then writes the new reader
+version on that row. It does not delete rows. Incomplete qlogs are
+skipped so a later sync can fill them.
 """
 
 from __future__ import annotations
@@ -20,11 +25,18 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
-from op_usage.cache import Cache, DriveRow
+from op_usage.cache import Cache, DriveRow, RouteEndpoints
 from op_usage.qlog import _iter_events, decompress_qlog, load_event_module
 from op_usage.qlog_store import list_local_segments, local_complete, segment_path, split_route_name
 
 log = logging.getLogger(__name__)
+
+# 1 was segment 0 and the last segment only. 2 looks at the first three
+# and the last three, so a cold start longer than one segment can still
+# classify the commute. Nightly does not re-read old rows for this bump.
+ENDPOINT_READER_VERSION = 2
+_ENDPOINT_WINDOW = 3
+_INCOMPLETE = object()
 
 
 @dataclass(frozen=True)
@@ -64,18 +76,24 @@ def fill_gps_cache(
     event_mod=None,
     openpilot_path: Path | None = None,
     cereal_path: Path | None = None,
+    refresh_stale: bool = False,
 ) -> GpsFillStats:
     """Cache endpoints for routes that do not have a row yet.
 
     ``route_names`` limits the work. Nightly passes the routes it is already
-    parsing. ``None`` walks every drive (the one-time backfill).
+    parsing and leaves ``refresh_stale`` false, so a cached row is not read
+    again. ``backfill-gps`` sets ``refresh_stale`` and re-reads an older
+    incomplete row (no usable fix, reader version below
+    ``ENDPOINT_READER_VERSION``). A row that already has both ends is left
+    as stored. Rows are updated in place. Nothing is deleted.
     """
     stats = GpsFillStats()
     pending: list[DriveRow] = []
     for drive in cache.iter_drives():
         if route_names is not None and drive.route_name not in route_names:
             continue
-        if cache.get_route_endpoints(drive.route_name) is not None:
+        existing = cache.get_route_endpoints(drive.route_name)
+        if existing is not None and not _reread_incomplete(existing, refresh_stale=refresh_stale):
             stats.skipped_cached += 1
             continue
         pending.append(drive)
@@ -104,6 +122,7 @@ def fill_gps_cache(
             start_lon=read.start_lon,
             end_lat=read.end_lat,
             end_lon=read.end_lon,
+            reader_version=ENDPOINT_READER_VERSION,
         )
         cache.commit()
         if read.usable:
@@ -114,31 +133,75 @@ def fill_gps_cache(
     return stats
 
 
+def _reread_incomplete(existing: RouteEndpoints, *, refresh_stale: bool) -> bool:
+    """True when an explicit backfill should read this row again.
+
+    Usable rows stay stored. Incomplete rows already written by this
+    reader stay stored. Older incomplete rows (no version, or a lower
+    one) are the only refresh.
+    """
+    if not refresh_stale or existing.usable:
+        return False
+    return (existing.reader_version or 0) < ENDPOINT_READER_VERSION
+
+
 def read_route_endpoints(qlog_dir: Path, drive: DriveRow, event_mod) -> EndpointRead | None:
-    """Read the first and last segments. ``None`` when the route is not complete on disk."""
+    """Read the start and end windows. ``None`` when the route is not complete on disk.
+
+    Start is the first valid fix in segments 0..2. End is the last valid
+    fix in the last three segments. Each scan stops at the first segment
+    that contains a fix.
+    """
     dongle, route_id = split_route_name(drive.route_name, drive.dongle_id)
     have = list_local_segments(qlog_dir, dongle, route_id)
     if drive.maxqlog is None or not local_complete(have, drive.maxqlog):
         return None
-    first_i = 0
     last_i = int(drive.maxqlog)
-    first_blob = _read_segment(qlog_dir, dongle, route_id, first_i)
-    if first_blob is None:
+    start = _scan_start(qlog_dir, dongle, route_id, last_i, event_mod)
+    if start is _INCOMPLETE:
         return None
-    if last_i == first_i:
-        start, end = fixes_in_segment(first_blob, event_mod)
-    else:
-        last_blob = _read_segment(qlog_dir, dongle, route_id, last_i)
-        if last_blob is None:
-            return None
-        start, _end_ignored = fixes_in_segment(first_blob, event_mod)
-        _start_ignored, end = fixes_in_segment(last_blob, event_mod)
+    end = _scan_end(qlog_dir, dongle, route_id, last_i, event_mod)
+    if end is _INCOMPLETE:
+        return None
     return EndpointRead(
-        start.lat if start is not None else None,
-        start.lon if start is not None else None,
-        end.lat if end is not None else None,
-        end.lon if end is not None else None,
+        start.lat if isinstance(start, Fix) else None,
+        start.lon if isinstance(start, Fix) else None,
+        end.lat if isinstance(end, Fix) else None,
+        end.lon if isinstance(end, Fix) else None,
     )
+
+
+def _scan_start(qlog_dir: Path, dongle: str, route_id: str, last_i: int, event_mod):
+    """First valid fix in the opening window, None if that window has none."""
+    stop = min(_ENDPOINT_WINDOW - 1, last_i)
+    for segment in range(0, stop + 1):
+        found = _segment_fixes(qlog_dir, dongle, route_id, segment, event_mod)
+        if found is _INCOMPLETE:
+            return _INCOMPLETE
+        first, _last = found
+        if first is not None:
+            return first
+    return None
+
+
+def _scan_end(qlog_dir: Path, dongle: str, route_id: str, last_i: int, event_mod):
+    """Last valid fix in the closing window, None if that window has none."""
+    start = max(0, last_i - (_ENDPOINT_WINDOW - 1))
+    for segment in range(last_i, start - 1, -1):
+        found = _segment_fixes(qlog_dir, dongle, route_id, segment, event_mod)
+        if found is _INCOMPLETE:
+            return _INCOMPLETE
+        _first, last = found
+        if last is not None:
+            return last
+    return None
+
+
+def _segment_fixes(qlog_dir: Path, dongle: str, route_id: str, segment: int, event_mod):
+    blob = _read_segment(qlog_dir, dongle, route_id, segment)
+    if blob is None:
+        return _INCOMPLETE
+    return fixes_in_segment(blob, event_mod)
 
 
 def fixes_in_segment(blob: bytes, event_mod) -> tuple[Fix | None, Fix | None]:

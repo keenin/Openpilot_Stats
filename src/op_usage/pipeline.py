@@ -301,9 +301,9 @@ def run_pipeline(
                 1 for name in listed_names if name not in need_parse
             )
             _parse_local_qlogs(cache, settings, need_parse, event_mod, stats)
-            # Endpoints for routes this run is already parsing. Older routes
-            # stay on the route-id list until `backfill-gps`. A cached row
-            # is not read again.
+            # Endpoints for routes this run is already parsing. A cached row
+            # is not read again, including an older incomplete fix.
+            # `backfill-gps` is the explicit refresh for those.
             fill_gps_cache(
                 cache,
                 settings.qlog_dir,

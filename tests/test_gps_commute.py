@@ -9,6 +9,7 @@ import logging
 import math
 import os
 import re
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from op_usage.commute import (
 )
 from op_usage.config import Settings, default_places_path, load_settings
 from op_usage.gps import (
+    ENDPOINT_READER_VERSION,
     encode_gps_segment,
     fill_gps_cache,
     fixes_in_segment,
@@ -234,8 +236,9 @@ def test_missing_and_insecure_and_invalid_places(tmp_path: Path, caplog) -> None
     assert invalid.reason == "invalid"
     assert invalid.places is None
     assert "could not be read" in caplog.text
-    assert "12.345678" not in caplog.text
-    assert "-5" not in caplog.text
+    logged = caplog.text.replace(str(tmp_path), "")
+    assert "12.345678" not in logged
+    assert "-5" not in logged
 
 
 def test_drop_rules_remove_drives_from_totals() -> None:
@@ -339,6 +342,188 @@ def test_segment_uses_first_fix_and_last_fix_only(tmp_path: Path) -> None:
 
     junk = encode_gps_segment([(91.0, 0.0, 1, True), (1.0, 1.0, 0, False)])
     assert fixes_in_segment(junk, load_event_module()) == (None, None)
+
+
+def _nofix() -> bytes:
+    return encode_gps_segment([(0.0, 0.0, 0, False)])
+
+
+def _fix_at(lat: float, lon: float, *, has_fix: bool = True, flags: int = 1) -> bytes:
+    return encode_gps_segment([(lat, lon, flags, has_fix)])
+
+
+def test_cold_start_uses_segment_1_or_2_and_stops(tmp_path: Path) -> None:
+    event_mod = load_event_module()
+    qdir = tmp_path / "seg1"
+    route = "dongle|cold1"
+    _write_seg(qdir, route, 0, _nofix())
+    _write_seg(qdir, route, 1, _fix_at(4.1, 5.1))
+    _write_seg(qdir, route, 2, b"not-a-qlog")
+    _write_seg(qdir, route, 3, encode_gps_segment([(8.0, 8.0, 1, True), (8.5, 8.5, 1, True)]))
+    read = read_route_endpoints(
+        qdir, drive_row(route_name=route, dongle_id="dongle", maxqlog=3), event_mod
+    )
+    assert read is not None and read.usable
+    assert read.start_lat == pytest_approx(4.1)
+    assert read.start_lon == pytest_approx(5.1)
+    assert read.end_lat == pytest_approx(8.5)
+    assert read.end_lon == pytest_approx(8.5)
+
+    qdir = tmp_path / "seg2"
+    route = "dongle|cold2"
+    _write_seg(qdir, route, 0, _nofix())
+    _write_seg(qdir, route, 1, _nofix())
+    _write_seg(qdir, route, 2, _fix_at(4.2, 5.2, flags=0, has_fix=True))
+    _write_seg(qdir, route, 3, b"not-a-qlog")
+    _write_seg(qdir, route, 4, _fix_at(6.2, 7.2))
+    read = read_route_endpoints(
+        qdir, drive_row(route_name=route, dongle_id="dongle", maxqlog=4), event_mod
+    )
+    assert read is not None and read.usable
+    assert read.start_lat == pytest_approx(4.2)
+    assert read.end_lon == pytest_approx(7.2)
+
+
+def test_no_fix_in_the_first_three_segments(tmp_path: Path) -> None:
+    qdir = tmp_path / "qlogs"
+    route = "dongle|late"
+    for segment in range(7):
+        _write_seg(qdir, route, segment, _nofix())
+    # Segment 3 is outside the start window and outside the end window.
+    _write_seg(qdir, route, 3, _fix_at(4.3, 5.3))
+    _write_seg(qdir, route, 6, _fix_at(6.3, 7.3))
+    read = read_route_endpoints(
+        qdir, drive_row(route_name=route, dongle_id="dongle", maxqlog=6), load_event_module()
+    )
+    assert read is not None
+    assert read.start_lat is None
+    assert read.start_lon is None
+    assert read.end_lat == pytest_approx(6.3)
+    assert not read.usable
+
+
+def test_end_fix_comes_from_the_last_three_segments(tmp_path: Path) -> None:
+    event_mod = load_event_module()
+
+    def route_with(last_fixes: dict[int, bytes], name: str) -> object:
+        qdir = tmp_path / name
+        route = f"dongle|{name}"
+        for segment in range(7):
+            blob = last_fixes.get(segment, _nofix())
+            _write_seg(qdir, route, segment, blob)
+        _write_seg(qdir, route, 0, _fix_at(1.0, 1.0))
+        return read_route_endpoints(
+            qdir, drive_row(route_name=route, dongle_id="dongle", maxqlog=6), event_mod
+        )
+
+    from_last = route_with({6: encode_gps_segment([(2.0, 2.0, 1, True), (2.6, 2.6, 1, True)])}, "from-last")
+    assert from_last is not None
+    assert from_last.end_lat == pytest_approx(2.6)
+
+    from_prev = route_with({5: _fix_at(3.5, 3.5), 6: _nofix()}, "from-prev")
+    assert from_prev is not None
+    assert from_prev.end_lat == pytest_approx(3.5)
+
+    from_two_back = route_with({4: _fix_at(4.4, 4.4), 3: _fix_at(9.9, 9.9)}, "from-two-back")
+    assert from_two_back is not None
+    assert from_two_back.end_lat == pytest_approx(4.4)
+    assert from_two_back.end_lat != pytest_approx(9.9)
+
+    outside = route_with({3: _fix_at(9.9, 9.9)}, "outside")
+    assert outside is not None
+    assert outside.start_lat == pytest_approx(1.0)
+    assert outside.end_lat is None
+    assert not outside.usable
+
+
+def test_routes_that_already_have_both_ends_stay_put(tmp_path: Path, monkeypatch) -> None:
+    qdir = tmp_path / "qlogs"
+    kept = "dongle|kept"
+    fresh = "dongle|fresh"
+    _write_seg(qdir, kept, 0, _fix_at(8.0, 8.0))
+    _write_seg(qdir, kept, 1, _fix_at(8.5, 8.5))
+    _write_seg(qdir, fresh, 0, _nofix())
+    _write_seg(qdir, fresh, 1, _fix_at(4.0, 5.0))
+    calls: list[str] = []
+    real = read_route_endpoints
+
+    def wrapped(qlog_dir, drive, event_mod):
+        calls.append(drive.route_name)
+        return real(qlog_dir, drive, event_mod)
+
+    monkeypatch.setattr("op_usage.gps.read_route_endpoints", wrapped)
+    with Cache(tmp_path / "c.sqlite") as cache:
+        cache.upsert_route_meta(drive_row(route_name=kept, dongle_id="dongle", maxqlog=1, length_miles=3))
+        cache.upsert_route_meta(drive_row(route_name=fresh, dongle_id="dongle", maxqlog=1, length_miles=4))
+        cache.save_route_endpoints(kept, start_lat=1.5, start_lon=2.5, end_lat=3.5, end_lon=4.5)
+        cache.save_route_endpoints(fresh, start_lat=None, start_lon=None, end_lat=None, end_lon=None)
+        cache.commit()
+        nightly = fill_gps_cache(cache, qdir)
+        assert nightly.skipped_cached == 2
+        assert calls == []
+        assert cache.get_drive(kept) is not None
+        assert cache.get_drive(kept).length_miles == 3
+        kept_row = cache.get_route_endpoints(kept)
+        assert kept_row is not None
+        assert kept_row.start_lat == pytest_approx(1.5)
+        assert kept_row.end_lon == pytest_approx(4.5)
+        assert kept_row.reader_version is None
+
+        refreshed = fill_gps_cache(cache, qdir, refresh_stale=True)
+        assert refreshed.with_gps == 1
+        assert refreshed.skipped_cached == 1
+        assert calls == [fresh]
+        updated = cache.get_route_endpoints(fresh)
+        assert updated is not None and updated.usable
+        assert updated.start_lat == pytest_approx(4.0)
+        assert updated.end_lon == pytest_approx(5.0)
+        assert updated.reader_version == ENDPOINT_READER_VERSION
+        kept_row = cache.get_route_endpoints(kept)
+        assert kept_row is not None
+        assert kept_row.start_lat == pytest_approx(1.5)
+        assert kept_row.end_lon == pytest_approx(4.5)
+        assert cache.get_drive(fresh).length_miles == 4
+        names = {row.route_name for row in cache.iter_drives()}
+        assert names == {kept, fresh}
+
+        calls.clear()
+        again = fill_gps_cache(cache, qdir, refresh_stale=True)
+        assert again.skipped_cached == 2
+        assert again.with_gps == 0
+        assert calls == []
+        assert cache.get_route_endpoints(fresh).start_lat == pytest_approx(4.0)
+
+
+def test_old_endpoint_row_survives_the_reader_column(tmp_path: Path) -> None:
+    path = tmp_path / "old.sqlite"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        """
+        CREATE TABLE route_endpoints (
+          route_name TEXT PRIMARY KEY,
+          has_gps INTEGER NOT NULL,
+          start_lat REAL,
+          start_lon REAL,
+          end_lat REAL,
+          end_lon REAL,
+          updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO route_endpoints VALUES ('dongle|keep', 1, 1.25, 2.25, 3.25, 4.25, 't')"
+    )
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    conn.execute("INSERT INTO meta VALUES ('schema_version', '5')")
+    conn.commit()
+    conn.close()
+    with Cache(path) as cache:
+        assert cache.schema_upgraded_from is None
+        row = cache.get_route_endpoints("dongle|keep")
+        assert row is not None and row.usable
+        assert row.start_lat == pytest_approx(1.25)
+        assert row.end_lon == pytest_approx(4.25)
+        assert row.reader_version is None
 
 
 def test_cache_reuse_does_not_reread_qlogs(tmp_path: Path, monkeypatch) -> None:
@@ -569,6 +754,38 @@ def test_backfill_gps_command_caches_once(tmp_path: Path, caplog, capsys, monkey
     with Cache(db) as cache:
         saved = cache.get_route_endpoints(route)
     assert saved is not None and saved.start_lat == pytest_approx(LAT)
+
+
+def test_backfill_gps_command_refreshes_an_old_incomplete_row(tmp_path: Path, capsys, monkeypatch) -> None:
+    qdir = tmp_path / "qlogs"
+    route = "dongle|old-gap"
+    _write_seg(qdir, route, 0, _nofix())
+    _write_seg(qdir, route, 1, _fix_at(LAT, LON))
+    _write_seg(qdir, route, 2, _fix_at(LAT + 0.02, LON))
+    db = tmp_path / "c.sqlite"
+    with Cache(db) as cache:
+        cache.upsert_route_meta(
+            drive_row(route_name=route, dongle_id="dongle", maxqlog=2, length_miles=5)
+        )
+        cache.save_route_endpoints(route, start_lat=None, start_lon=None, end_lat=None, end_lon=None)
+        cache.commit()
+    monkeypatch.setattr("op_usage.config.load_credential_files", lambda: [])
+    assert main(["backfill-gps", "--cache", str(db), "--qlog-dir", str(qdir)]) == 0
+    first = capsys.readouterr().out
+    assert "with_gps=1" in first
+    assert "12.345678" not in first
+    with Cache(db) as cache:
+        saved = cache.get_route_endpoints(route)
+        assert saved is not None and saved.usable
+        assert saved.start_lat == pytest_approx(LAT)
+        assert saved.end_lat == pytest_approx(LAT + 0.02)
+        assert saved.reader_version == ENDPOINT_READER_VERSION
+        assert cache.get_drive(route) is not None
+        assert cache.get_drive(route).length_miles == 5
+    assert main(["backfill-gps", "--cache", str(db), "--qlog-dir", str(qdir)]) == 0
+    second = capsys.readouterr().out
+    assert "skipped_cached=1" in second
+    assert "with_gps=0" in second
 
 
 def test_places_path_from_env(monkeypatch, tmp_path: Path) -> None:

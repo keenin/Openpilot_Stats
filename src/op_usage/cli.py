@@ -114,11 +114,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "backfill-gps",
         parents=[shared],
-        help="Cache start/end GPS for every route from local qlogs. Run once.",
+        help="Cache start/end GPS, and re-read older incomplete rows. Safe to run twice.",
         description=(
-            "Read the first and last qlog segment of each route that is not "
-            "in the GPS cache yet. Stores the fixes, or a no-GPS result. "
-            "Does not print coordinates. Does not call Comma."
+            "Read up to the first three and last three qlog segments. "
+            "Routes with no cached row are read. An older row with no usable "
+            "fix is read again and updated in place. A row that already has "
+            "both ends is left as stored. Does not delete rows. Does not "
+            "print coordinates. Does not call Comma. Nightly does not do "
+            "this refresh."
         ),
     )
     report = sub.add_parser(
@@ -209,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
                 settings.qlog_dir,
                 openpilot_path=settings.openpilot_path,
                 cereal_path=settings.cereal_path,
+                refresh_stale=True,
             )
         print(
             f"backfill-gps with_gps={gps_stats.with_gps} no_gps={gps_stats.no_gps} "
