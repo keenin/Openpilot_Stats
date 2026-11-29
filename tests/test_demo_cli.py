@@ -35,7 +35,7 @@ def test_demo_cli_writes_index(tmp_path) -> None:
     assert rc == 0
     html = (out / "index.html").read_text(encoding="utf-8")
     assert "nightly-togo" in html
-    assert "wip-two-drives" not in html
+    assert "wip-two-drives" in html
     assert "Updated " in html
 
 

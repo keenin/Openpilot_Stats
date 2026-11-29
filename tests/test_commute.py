@@ -1,9 +1,8 @@
 """Commute route file: missing, empty, and a real split.
 
 Combined stats are the unsplit groups (what the single table shows), not the
-sum of the two sections. A SHA with two commute and two other drives still
-counts in Combined and in neither section, because each subset is under the
-3-drive minimum.
+sum of the two sections. A SHA with two commute and two other drives is one
+Combined group and a row on each side.
 """
 
 from __future__ import annotations
@@ -40,9 +39,9 @@ chain-b
 
 """
 
-COMMUTE_LINE = "Commute · 3 drives · 30.0 mi · 2m 30s engaged · 15s override · 50.0%"
-OTHER_LINE = "Non-commute · 3 drives · 6.0 mi · 30s engaged · 3s override · 25.0%"
-COMBINED_LINE = "Combined · 10 drives · 40.0 mi · 3m 40s engaged · 26s override · 26.8%"
+COMMUTE_LINE = "Commute · 6 drives · 132.0 mi · 3m 00s engaged · 19s override · 35.3%"
+OTHER_LINE = "Non-commute · 5 drives · 8.0 mi · 50s engaged · 7s override · 15.6%"
+COMBINED_LINE = "Combined · 11 drives · 140.0 mi · 3m 50s engaged · 26s override · 27.7%"
 EMPTY_COMMUTE = "Commute · 0 drives · 0.0 mi · 0s engaged · 0s override · 0.0%"
 
 
@@ -87,7 +86,7 @@ def _sample_drives():
     rows.append(_drive("chain-a|chain-b", COMMIT_M, "mixed-split", 1, 10, 100, 2, 21_000))
     rows.append(_drive("dongle|2024-04-01--12-00-00", COMMIT_M, "mixed-split", 1, 10, 100, 2, 22_000))
     rows.append(_drive("dongle|2024-04-02--12-00-00", COMMIT_M, "mixed-split", 1, 10, 100, 2, 23_000))
-    # Qualifies, but the SHA has one drive, so the ≥3 rule drops it.
+    # One qualifying commute drive. It is its own group.
     rows.append(_drive("dongle|2024-05-01--08-00-00", COMMIT_SOLO, "solo-commute", 100, 10, 10, 0, 30_000))
     # Commute id, under 1 mile.
     rows.append(_drive("dongle|2024-01-17--08-30-00", COMMIT_C, "commute-nightly", 0.4, 10, 10, 9, 500))
@@ -171,9 +170,8 @@ def test_missing_commute_file_renders_one_table() -> None:
     assert "Commute ·" not in html
     assert "commute-nightly" in html
     assert "weekend" in html
-    # Unsplit, the 2+2 SHA still has four drives, so it is on the page.
     assert "mixed-split" in html
-    assert "solo-commute" not in html
+    assert "solo-commute" in html
     assert "Updated 2026-09-11 03:00 PDT" in html
     assert html.count("Updated ") == 1
     assert html.count("Override is Connect gray") == 1
@@ -194,11 +192,11 @@ def test_commute_file_splits_and_combined_equals_full_set(tmp_path: Path) -> Non
     assert f'<p class="section other">{OTHER_LINE}</p>' in html
     assert f'<p class="totals">{COMBINED_LINE}</p>' in html
     assert COMBINED_LINE.endswith(format_section_stats(full))
-    assert full.drive_count == 10
-    assert full.total_miles == 40
-    assert full.engaged_time_s == 220
+    assert full.drive_count == 11
+    assert full.total_miles == 140
+    assert full.engaged_time_s == 230
     assert full.override_time_s == 26
-    assert abs(full.engage_pct - (100.0 * 220 / 820)) < 1e-9
+    assert abs(full.engage_pct - (100.0 * 230 / 830)) < 1e-9
 
     assert html.index('<div class="columns">') < html.index('<p class="section commute">')
     assert html.index('<p class="section commute">') < html.index('<p class="section other">')
@@ -213,11 +211,12 @@ def test_commute_file_splits_and_combined_equals_full_set(tmp_path: Path) -> Non
     other_slots = _slot_text(html, "other")
     assert "commute-nightly" in commute_slots
     assert "weekend" not in commute_slots
+    assert "solo-commute" in commute_slots
+    assert "mixed-split" in commute_slots
     assert "weekend" in other_slots
     assert "commute-nightly" not in other_slots
-    # Subsets of the mixed SHA are each under 3 drives, so the branch is gone.
-    assert "mixed-split" not in html
-    assert "solo-commute" not in html
+    assert "solo-commute" not in other_slots
+    assert "mixed-split" in other_slots
     assert html.count('<div class="colhead ') == 2
     assert html.count("Updated ") == 1
     assert html.count("Override is Connect gray") == 1

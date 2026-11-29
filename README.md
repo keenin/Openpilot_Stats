@@ -36,7 +36,7 @@ CRON_TZ=America/Los_Angeles
 - **Include a drive** only when it lasted at least 3 minutes, it is at least 1 mile, and openpilot engaged at least once.
 - A drive that fails any of those is left out of every stat and every total.
 - One drive is one route. Routes are not joined together.
-- **List a group** only if it has ≥ 3 qualifying drives.
+- **List a group** once it has one qualifying drive.
 - **Other branches:** one row per git SHA.
 - **`master` only** (`master`, `origin/master`, `refs/heads/master`): walk qualifying drives in start-time order and split when the driving-model weights fingerprint changes. A SHA that reappears after a different fingerprint is a **new interval**. Weights = blob SHAs of driving ONNX/pkl under `selfdrive/modeld/models` (then `openpilot/selfdrive/modeld/models`), via the GitHub contents API from `git_commit` + `git_remote`, cached in sqlite (including confirmed misses). UI / cars / CI commits do not split the group. Unknown fingerprints stay one-row-per-interval. Commit cell = last SHA (tooltip: first … last). Optional `GITHUB_TOKEN` raises the GitHub rate limit.
 - **Sort** by last qualifying drive, newest first (not engage %).
