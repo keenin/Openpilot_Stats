@@ -53,7 +53,12 @@ LON = -98.765432
 COUNT_LINE = re.compile(
     r"(?:since|until)=\d{4}-\d{2}-\d{2}"
     r"|(?:drives|commute_old|commute_new|dropped_under_3_min|dropped_under_1_mile"
-    r"|dropped_never_engaged|dropped|no_gps)=\d+"
+    r"|dropped_never_engaged|dropped|no_gps"
+    r"|cascade_unchanged|cascade_new_no_fix|cascade_new_one_end_missing"
+    r"|cascade_new_near_miss|cascade_rejected"
+    r"|hint_no_start|hint_eligible|hint_gap_30m|hint_gap_2h|hint_gap_6h|hint_gap_12h"
+    r"|hint_gap_any|hint_in_zone|hint_only|hint_zone)=\d+"
+    r"|\d{4}-\d{2}-\d{2} \d{2}:\d{2} \d+\.\d (?:no_fix|one_end_missing|near_miss|hint_[a-z_]+)"
 )
 
 
@@ -688,6 +693,7 @@ def test_commute_report_prints_counts_only(tmp_path: Path, caplog, capsys, monke
     monkeypatch.setenv("DISPLAY_TZ", "UTC")
     monkeypatch.setenv("OP_USAGE_PLACES", str(places_path))
     monkeypatch.setenv("OP_USAGE_COMMUTE_ROUTES", str(routes))
+    before = _table_snapshot(db)
     rc = main(
         [
             "commute-report",
@@ -712,6 +718,21 @@ def test_commute_report_prints_counts_only(tmp_path: Path, caplog, capsys, monke
         "dropped_never_engaged=2\n"
         "dropped=4\n"
         "no_gps=5\n"
+        "cascade_unchanged=7\n"
+        "cascade_new_no_fix=0\n"
+        "cascade_new_one_end_missing=0\n"
+        "cascade_new_near_miss=0\n"
+        "cascade_rejected=0\n"
+        "hint_no_start=1\n"
+        "hint_eligible=0\n"
+        "hint_gap_30m=0\n"
+        "hint_gap_2h=0\n"
+        "hint_gap_6h=0\n"
+        "hint_gap_12h=0\n"
+        "hint_gap_any=0\n"
+        "hint_in_zone=0\n"
+        "hint_only=0\n"
+        "hint_zone=0\n"
     )
     for line in out.splitlines():
         assert COUNT_LINE.fullmatch(line)
@@ -723,8 +744,10 @@ def test_commute_report_prints_counts_only(tmp_path: Path, caplog, capsys, monke
     assert rc == 0
     refused = capsys.readouterr().out
     assert "commute_new=2\n" in refused
+    assert "hint_no_start=1\n" in refused
     assert "refusing" in caplog.text
     _assert_no_coordinates(refused, caplog.text, places_path)
+    assert _table_snapshot(db) == before
 
 
 def test_backfill_gps_command_caches_once(tmp_path: Path, caplog, capsys, monkeypatch) -> None:
@@ -886,6 +909,22 @@ def _seed_report_cache(db: Path, places: Places) -> None:
                 )
         cache.save_route_endpoints("dongle|list-only", start_lat=None, start_lon=None, end_lat=None, end_lon=None)
         cache.commit()
+
+
+def _table_snapshot(db: Path) -> tuple[list, list]:
+    conn = sqlite3.connect(db)
+    try:
+        endpoints = conn.execute(
+            "SELECT route_name, has_gps, start_lat, start_lon, end_lat, end_lon, reader_version "
+            "FROM route_endpoints ORDER BY route_name"
+        ).fetchall()
+        drives = conn.execute(
+            "SELECT route_name, start_time_utc_ms, end_time_utc_ms, length_miles, qlog_miles "
+            "FROM drives ORDER BY route_name"
+        ).fetchall()
+    finally:
+        conn.close()
+    return endpoints, drives
 
 
 def _assert_no_coordinates(html: str, logs: str, places_path: Path) -> None:

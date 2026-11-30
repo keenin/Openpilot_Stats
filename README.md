@@ -17,7 +17,9 @@ Debian box (cron 04:15 PT)
   ├─ parse engaged time and vEgo miles from local qlogs (never Comma in this step)
   ├─ SQLite cache (watermark + per-route engaged / not-in-park time)
   ├─ places file (~/.config/op-usage/places.json) for home and work   # never in git
-  ├─ old route-id list is only the fallback when a drive has no GPS
+  ├─ commute: home/work zones, else about 6 miles near a commute time
+  ├─ a missing start can use the previous drive's stored end (not written back)
+  ├─ old route-id list is the fallback when a drive has no usable GPS
   └─ write site/index.html → git push branch site
 ```
 
@@ -69,14 +71,38 @@ The end fix is the last valid fix in the last three segments.
 Each scan stops at the first segment that has a fix.
 It does not read every segment.
 A fix counts when the GPS message says it has a fix.
-A drive is a commute when the start is inside the home radius and the end is inside the work radius.
+A drive is a commute when the first rule that matches says so.
+
+Both ends exist, one inside the home radius and the other inside the work radius.
 The other direction counts too.
 Home always uses the home radius, at either end.
 Work always uses the work radius, at either end.
+A drive this rule accepts stays a commute.
 
-A drive with no usable GPS is a commute only when its route id is in `~/.config/op-usage/commute_routes.txt`.
+Otherwise the drive can still be a commute when `drive.miles()` is about 6 miles (5.3 to 7.0, inclusive) and the local start is within 45 minutes of 1:00 PM, 6:00 PM, 6:15 PM, or 10:00 PM.
+Miles prefer the qlog integral over comma distance.
+The clock is `DISPLAY_TZ`.
+The window check wraps at midnight, so 10:00 PM plus 45 minutes is 10:45 PM.
+Those band, times, and margin constants live in `commute.py`.
+
+That distance-and-time match is kept only when the fixes on hand still look like a commute.
+No fix at all is not a contradiction.
+At least one existing fix has to sit inside a home or work radius, and the other fix has to be missing or within 1 km of the opposite place.
+A fix farther out blocks this rule.
+It does not undo the zone rule.
+
+If the start fix is missing, the previous drive's stored end can stand in for it.
+Same dongle, the drive immediately before by start time, and the hex route counter exactly one higher (`00000000` then `00000001` counts; a lower counter does not; a skipped number does not).
+The start has to be at most 12 hours after the previous end.
+A negative gap does not count.
+The stand-in is not written to sqlite.
+If the previous drive has no stored end, nothing is borrowed from an older drive.
+The hint can add a commute.
+It does not remove one.
+
+A drive with no usable start and end is still a commute when its route id is in `~/.config/op-usage/commute_routes.txt`.
 Set `OP_USAGE_COMMUTE_ROUTES` to use another path.
-Otherwise that drive is not a commute.
+The distance-and-time rule above can also accept that drive.
 The list is one id per line.
 Blank lines and `#` comments are ignored.
 Match is case-insensitive.
@@ -98,10 +124,12 @@ Nothing is deleted.
 Running it twice changes nothing the second time.
 Then run `python3 -m op_usage generate`, or wait for nightly, to refresh `index.html`.
 
-This prints counts for the old list and the GPS method.
+This prints counts for the old list and the cascade, then a separate hint section.
 It also prints how many drives were dropped, and how many have no GPS.
-It never prints coordinates.
+After the counts, one line per drive the cascade or the hint newly calls a commute: local date and start time, miles, and a reason code.
+It never prints coordinates, and it does not write the cache or the site.
 Dates are calendar days in `DISPLAY_TZ`.
+The hint counts are qualifying drives in that window (3 minutes, 1 mile, engaged at least once).
 
 ```
 python3 -m op_usage commute-report
@@ -109,7 +137,7 @@ python3 -m op_usage commute-report --since 2024-01-01 --until 2024-01-31
 ```
 
 `commute_old` counts drives the old list would have called a commute, before the 3-minute cut.
-`commute_new` counts drives the GPS method calls a commute, after the cuts.
+`commute_new` counts drives the cascade calls a commute, including a previous-end hint, after the cuts.
 A drive can be dropped for more than one reason.
 `dropped` is the number of distinct drives that were dropped.
 `no_gps` is every drive in the window with no usable cached start and end.

@@ -110,7 +110,7 @@ def test_half_mile_comma_distance_counts_about_six_miles() -> None:
     assert "18.0" in html
     assert "6.0" in html
     assert f"Version {SITE_VERSION}" in html
-    assert SITE_VERSION == "1.3.0"
+    assert SITE_VERSION == "1.4.0"
     assert "user-scalable" not in html
     assert "maximum-scale" not in html
 
