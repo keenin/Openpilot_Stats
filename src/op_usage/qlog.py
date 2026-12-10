@@ -123,6 +123,12 @@ class EngagedResult:
     # None when vEgo cannot be integrated (fewer than two finite samples,
     # or every gap larger than MAX_GAP_S). 0.0 is a real integral.
     speed_miles: float | None = None
+    # Distance bins for the commute chart. Empty when this parse had no
+    # speed samples. Does not change PARSER_VERSION; the profile table
+    # has its own version and is filled without rewriting engaged time.
+    engagement_samples: tuple[int, ...] = ()
+    engagement_engaged: tuple[int, ...] = ()
+    engagement_disengage_m: tuple[float, ...] = ()
 
 
 def decompress_qlog(data: bytes) -> bytes:
@@ -284,6 +290,11 @@ def _result_from_samples(
     steady = None
     if weighted is not None and engaged > 0:
         steady = 1.0 - weighted / engaged
+    # Imported here so qlog can load without the chart module, and the
+    # chart module can call extract_engaged_time_from_qlogs.
+    from op_usage.engagement import profile_from_streams
+
+    profile = profile_from_streams(chosen, motion)
     return EngagedResult(
         engaged_time_s=engaged,
         source=source,
@@ -297,6 +308,9 @@ def _result_from_samples(
         speed_sample_count=sum(1 for m in motion if m.v_ego_ms is not None),
         override_time_s=_usable_override_s(list(states or [])),
         speed_miles=integrate_speed_miles(motion),
+        engagement_samples=profile.sample_counts,
+        engagement_engaged=profile.engaged_counts,
+        engagement_disengage_m=profile.disengage_m,
     )
 
 

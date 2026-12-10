@@ -8,11 +8,18 @@ after a parse. override_time_s is selfdriveState.overriding seconds
 (NULL when those samples are missing). length_miles is comma distance.
 qlog_miles is the vEgo integral when that parse had usable speed, else
 NULL (fall back to length_miles). A metadata upsert does not clear
-qlog_miles. Schema picture is in the README.
+qlog_miles.
+
+route_engagement holds one distance-bin profile per route (sample
+counts, engaged counts, disengagement distances). It is created if
+missing. Rows are updated in place. Opening the cache does not delete
+them, and schema_version stays put so a new table does not force a
+qlog reparse.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -74,6 +81,16 @@ CREATE TABLE IF NOT EXISTS commit_weights (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (repo, git_commit)
 );
+
+CREATE TABLE IF NOT EXISTS route_engagement (
+  route_name TEXT PRIMARY KEY,
+  profile_version INTEGER NOT NULL,
+  bin_m INTEGER NOT NULL,
+  sample_counts TEXT NOT NULL,
+  engaged_counts TEXT NOT NULL,
+  disengage_m TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 """
 
 
@@ -125,6 +142,18 @@ class RouteEndpoints:
     @property
     def usable(self) -> bool:
         return None not in (self.start_lat, self.start_lon, self.end_lat, self.end_lon)
+
+
+@dataclass(frozen=True)
+class EngagementRow:
+    """Cached distance profile. Counts are JSON lists. No coordinates."""
+
+    route_name: str
+    profile_version: int
+    bin_m: int
+    sample_counts: tuple[int, ...]
+    engaged_counts: tuple[int, ...]
+    disengage_m: tuple[float, ...]
 
 
 class Cache:
@@ -411,6 +440,7 @@ class Cache:
             )
         self._conn.execute("DELETE FROM drives")
         self._conn.execute("DELETE FROM route_endpoints")
+        self._conn.execute("DELETE FROM route_engagement")
         for drive in drives:
             self._conn.execute(_DRIVE_INSERT_SQL, _drive_values(drive, qlog_parsed=1))
         self._conn.commit()
@@ -432,6 +462,57 @@ class Cache:
               updated_at = excluded.updated_at
             """,
             (repo, git_commit.lower(), fingerprint, _now()),
+        )
+
+    def get_engagement(self, route_name: str) -> EngagementRow | None:
+        row = self._conn.execute(
+            "SELECT * FROM route_engagement WHERE route_name = ?",
+            (route_name,),
+        ).fetchone()
+        return None if row is None else _row_to_engagement(row)
+
+    def engagement_map(self) -> dict[str, EngagementRow]:
+        out: dict[str, EngagementRow] = {}
+        for row in self._conn.execute("SELECT * FROM route_engagement"):
+            item = _row_to_engagement(row)
+            if item is not None:
+                out[item.route_name] = item
+        return out
+
+    def save_engagement(
+        self,
+        route_name: str,
+        *,
+        profile_version: int,
+        bin_m: int,
+        sample_counts: Iterable[int],
+        engaged_counts: Iterable[int],
+        disengage_m: Iterable[float],
+    ) -> None:
+        """Insert or replace one route's profile. Other routes stay as stored."""
+        self._conn.execute(
+            """
+            INSERT INTO route_engagement (
+              route_name, profile_version, bin_m,
+              sample_counts, engaged_counts, disengage_m, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(route_name) DO UPDATE SET
+              profile_version = excluded.profile_version,
+              bin_m = excluded.bin_m,
+              sample_counts = excluded.sample_counts,
+              engaged_counts = excluded.engaged_counts,
+              disengage_m = excluded.disengage_m,
+              updated_at = excluded.updated_at
+            """,
+            (
+                route_name,
+                int(profile_version),
+                int(bin_m),
+                json.dumps([int(value) for value in sample_counts]),
+                json.dumps([int(value) for value in engaged_counts]),
+                json.dumps([float(value) for value in disengage_m]),
+                _now(),
+            ),
         )
 
     def commit(self) -> None:
@@ -540,6 +621,48 @@ def _opt_float(value: object) -> float | None:
     if value is None:
         return None
     return float(value)  # sqlite REAL
+
+
+def _loads_ints(raw: object) -> tuple[int, ...] | None:
+    try:
+        values = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(values, list):
+        return None
+    try:
+        return tuple(int(value) for value in values)
+    except (TypeError, ValueError):
+        return None
+
+
+def _loads_floats(raw: object) -> tuple[float, ...] | None:
+    try:
+        values = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(values, list):
+        return None
+    try:
+        return tuple(float(value) for value in values)
+    except (TypeError, ValueError):
+        return None
+
+
+def _row_to_engagement(row: sqlite3.Row) -> EngagementRow | None:
+    samples = _loads_ints(row["sample_counts"])
+    engaged = _loads_ints(row["engaged_counts"])
+    disengage = _loads_floats(row["disengage_m"])
+    if samples is None or engaged is None or disengage is None:
+        return None
+    return EngagementRow(
+        route_name=row["route_name"],
+        profile_version=int(row["profile_version"]),
+        bin_m=int(row["bin_m"]),
+        sample_counts=samples,
+        engaged_counts=engaged,
+        disengage_m=disengage,
+    )
 
 
 def _row_to_endpoints(row: sqlite3.Row) -> RouteEndpoints:

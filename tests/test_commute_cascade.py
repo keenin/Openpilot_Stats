@@ -695,7 +695,7 @@ def test_page_uses_the_display_zone_and_does_not_print_coordinates() -> None:
     assert "other-branch" in _slots(page, "other")
     assert "hint-branch" not in _slots(page, "other")
     _no_secrets(page, places, [prev, hinted, other])
-    assert "Version 1.4.0" in page
+    assert "Version 1.5.0" in page
 
 
 def _slots(page: str, side: str) -> str:

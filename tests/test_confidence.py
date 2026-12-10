@@ -389,9 +389,9 @@ def test_commute_and_noncommute_intervals_use_that_column() -> None:
     assert _CORRELATION in page
 
 
-def test_visible_version_is_1_4_0() -> None:
-    assert SITE_VERSION == "1.4.0"
+def test_visible_version_is_1_5_0() -> None:
+    assert SITE_VERSION == "1.5.0"
     parts = SITE_VERSION.split(".")
     assert len(parts) == 3
     page = render_site([], generated_at=WHEN, display_tz=TZ)
-    assert '<p class="updated">Version 1.4.0</p>' in page
+    assert '<p class="updated">Version 1.5.0</p>' in page

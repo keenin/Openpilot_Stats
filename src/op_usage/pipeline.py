@@ -19,6 +19,7 @@ from op_usage.cache import SCHEMA_VERSION, Cache, DriveRow
 from op_usage.comma_api import CommaClient, RouteMeta, iter_time_chunks, normalize_routes
 from op_usage.commute import load_commute_route_ids
 from op_usage.config import Settings, is_live_cache_path, is_live_site_dir
+from op_usage.engagement import BIN_M, PROFILE_VERSION, fill_engagement_profiles
 from op_usage.gps import fill_gps_cache
 from op_usage.places import places_from_path
 from op_usage.miles import recompute_miles
@@ -83,6 +84,7 @@ def generate_from_cache(settings: Settings, cache: Cache) -> Path:
         weights_lookup=make_weights_lookup(cache),
         places=places,
         endpoints_by_route=cache.endpoint_map() if places is not None else None,
+        profiles_by_route=cache.engagement_map(),
     )
     path = write_site(settings.site_dir, html)
     if places is not None:
@@ -332,6 +334,17 @@ def run_pipeline(
                 miles_stats.skipped_unparsed,
                 miles_stats.failed,
             )
+            # Old drives have no route_engagement row. Read qlogs already
+            # on disk and store the profile. A current row is skipped.
+            # Nothing is deleted. metadata-only does not reach this.
+            fill_engagement_profiles(
+                cache,
+                settings.qlog_dir,
+                event_mod=event_mod,
+                jobs=settings.parse_jobs,
+                openpilot_path=settings.openpilot_path,
+                cereal_path=settings.cereal_path,
+            )
 
         cache.mark_run()
         cache.commit()
@@ -541,6 +554,14 @@ def _commit_parse_outcome(
         result.parser_version,
         result.override_time_s,
         result.speed_miles,
+    )
+    cache.save_engagement(
+        name,
+        profile_version=PROFILE_VERSION,
+        bin_m=int(BIN_M),
+        sample_counts=result.engagement_samples,
+        engaged_counts=result.engagement_engaged,
+        disengage_m=result.engagement_disengage_m,
     )
     cache.commit()
     stats.qlogs_parsed += 1

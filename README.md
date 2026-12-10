@@ -177,4 +177,21 @@ python3 -m op_usage generate
 
 `miles-report` only prints counts (`changed`, `miles_before`, `miles_after`). Before is comma distance. After is the vEgo integral when speed is usable, otherwise comma distance. It does not write the cache. `recompute-miles` writes `qlog_miles`. It does not download qlogs and does not delete the cache or the sqlite file. Running it twice changes nothing the second time. The report still compares comma distance to speed after that, so `changed` does not drop to zero just because the page was corrected.
 
+**Engagement along the route** is a chart inside a commute branch. Open the drive count for that branch. The chart stays hidden until the row is open, and the drawing is built then. It uses that branch's commute drives only.
+
+A panel is shown when that route type has at least 2 included drives. Included means the same 3-minute, 1-mile, engaged-once rule as the table. If no panel reaches 2 drives, that branch has no chart. Direction uses the home and work zones, including a near miss and a previous-end hint. The public page does not contain coordinates.
+
+To work is every drive toward work. That is the trip near 1 PM and the trip back to work after dinner. They share one route. Home at dinner is a drive toward home that starts before 20:00 local (`DISPLAY_TZ`). Home at night starts at 20:00 or later. A panel with no qlog samples is left out.
+
+The line is the share of qlog speed samples that were engaged, in each 200 m step from the first movement. Speed is `carState.vEgo`, the same integral as `qlog_miles`. The last step starts at 9.8 km and holds the rest of the drive. A mark under the line is one disengagement while the car is moving. `n` is the number of drives in that panel that had qlog samples. A drive with no qlog does not add to the line.
+
+Profiles are cached in sqlite table `route_engagement` (`profile_version`, 200 m bins, sample counts, engaged counts, disengagement distances). Old drives are filled from qlogs already on disk. A route at the current profile version is skipped. A route with no qlog is left without a row. Nothing is deleted. You can stop the command and run it again.
+
+```
+python3 -m op_usage backfill-engagement
+python3 -m op_usage generate
+```
+
+Nightly does this fill after the qlog parse. `backfill-engagement` does not download qlogs.
+
 Both commands, and the recompute step inside nightly, use the same worker count as qlog parse: `--jobs`, or `OP_USAGE_JOBS`, otherwise one process per CPU up to 32. `--jobs 1` stays on one core. Workers only read qlogs. Progress lines are counts (`done=100/N`) and do not include route names.
