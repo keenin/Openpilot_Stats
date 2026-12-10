@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -18,10 +19,21 @@ from op_usage.aggregate import (
     is_master_branch,
 )
 from op_usage.confidence import mean_interval
-from op_usage.cache import DriveRow, RouteEndpoints
-from op_usage.commute import partition_by_places, partition_drives
+from op_usage.cache import DriveRow, EngagementRow, RouteEndpoints
+from op_usage.commute import partition_by_places, partition_drives, previous_end_hints
+from op_usage.engagement import BranchChart, build_branch_chart, chart_payload
 from op_usage.places import Places
 from op_usage.weights import github_owner_repo
+
+# Simplified technical English. Short sentences. One fact each.
+_ROUTE_NOTE = (
+    "The line shows the share of samples with openpilot engaged. "
+    "Distance starts when the car first moves. "
+    "Each step is 200 m. "
+    "The chart stops near 10 km. "
+    "A mark below the line is one disengagement. "
+    "n is the number of drives in that panel."
+)
 
 
 def render_site(
@@ -31,6 +43,7 @@ def render_site(
     display_tz: str,
     commute: list[CommitRow] | None = None,
     other: list[CommitRow] | None = None,
+    charts: dict[tuple[str, str, str], BranchChart] | None = None,
 ) -> str:
     """One table, or commute beside non-commute when ``commute`` is not None.
 
@@ -39,6 +52,8 @@ def render_site(
     left column, ``other`` is the right, and rows share one group order.
     A missing group is a blank slot so the other side stays aligned.
     ``commits`` is the unsplit grouping used for the Combined line.
+    ``charts`` are commute groups only. Each one is drawn inside that
+    group's drive list, and only after the row is opened.
     """
     tz = ZoneInfo(display_tz)
     generated_local = generated_at.astimezone(tz)
@@ -47,7 +62,7 @@ def render_site(
         body = _main_table(_commit_rows(commits, tz))
     else:
         other_rows = [] if other is None else other
-        body = _split_columns(commute, other_rows, commits, tz)
+        body = _split_columns(commute, other_rows, commits, tz, charts or {})
     return _PAGE.format(
         stamp=html.escape(stamp),
         body=body,
@@ -66,6 +81,7 @@ def render_drives(
     min_drives: int = MIN_DRIVES_PER_COMMIT,
     places: Places | None = None,
     endpoints_by_route: dict[str, RouteEndpoints] | None = None,
+    profiles_by_route: dict[str, EngagementRow] | None = None,
 ) -> str:
     """Group drives and render HTML.
 
@@ -76,6 +92,9 @@ def render_drives(
     A route-id set, including an empty one, splits commute vs non-commute.
     Combined is the unsplit groups: every drive the single table would
     have shown. Coordinates are not written into the page.
+    A commute chart is added only when ``profiles_by_route`` is set and
+    that branch passes the drive gate. The chart data is distance and
+    engagement. The SVG is built in the browser when the row opens.
     """
     grouped = {
         "min_miles": min_miles,
@@ -96,12 +115,22 @@ def render_drives(
             ids,
             display_tz=display_tz,
         )
+    commute_rows = aggregate_commits(commute_drives, **grouped)
+    charts = _commute_charts(
+        commute_rows,
+        drives,
+        profiles_by_route,
+        places,
+        endpoints_by_route or {},
+        display_tz,
+    )
     return render_site(
         commits,
         generated_at=generated_at,
         display_tz=display_tz,
-        commute=aggregate_commits(commute_drives, **grouped),
+        commute=commute_rows,
         other=aggregate_commits(other_drives, **grouped),
+        charts=charts,
     )
 
 
@@ -289,11 +318,57 @@ def aligned_group_rows(
     return [(left.get(key), right.get(key)) for key in keys]
 
 
+def _commute_charts(
+    rows: list[CommitRow],
+    drives: list[DriveRow],
+    profiles: dict[str, EngagementRow] | None,
+    places: Places | None,
+    endpoints: dict[str, RouteEndpoints],
+    display_tz: str,
+) -> dict[tuple[str, str, str], BranchChart]:
+    """One chart per commute group that passes the gate. Own drives only."""
+    if profiles is None or places is None:
+        return {}
+    hints = previous_end_hints(drives, endpoints)
+    by_route = {drive.route_name: drive for drive in drives}
+    charts: dict[tuple[str, str, str], BranchChart] = {}
+    for row in rows:
+        members = [
+            by_route[view.route_name]
+            for view in row.drives
+            if view.route_name in by_route
+        ]
+        chart = build_branch_chart(
+            members,
+            profiles=profiles,
+            places=places,
+            endpoints_by_route=endpoints,
+            hints=hints,
+            display_tz=display_tz,
+        )
+        if chart is not None:
+            charts[group_key(row)] = chart
+    return charts
+
+
+def _chart_section(chart: BranchChart) -> str:
+    """Numbers only. The SVG is built when the row opens."""
+    payload = json.dumps(chart_payload(chart), separators=(",", ":")).replace("<", "\\u003c")
+    return (
+        '<section class="route-chart">'
+        '<p class="route-title">Engagement along the route</p>'
+        f'<p class="route-note">{html.escape(_ROUTE_NOTE)}</p>'
+        f'<script type="application/json" class="route-chart-data">{payload}</script>'
+        "</section>"
+    )
+
+
 def _split_columns(
     commute: list[CommitRow],
     other: list[CommitRow],
     combined: list[CommitRow],
     tz: ZoneInfo,
+    charts: dict[tuple[str, str, str], BranchChart],
 ) -> str:
     parts = [
         '    <div class="columns">',
@@ -303,7 +378,12 @@ def _split_columns(
         _colhead("other"),
     ]
     for left, right in aligned_group_rows(commute, other):
-        parts.append(_slot(left, tz, "commute"))
+        chart_html = ""
+        if left is not None:
+            chart = charts.get(group_key(left))
+            if chart is not None:
+                chart_html = _chart_section(chart)
+        parts.append(_slot(left, tz, "commute", chart_html))
         parts.append(_slot(right, tz, "other"))
     parts.append("    </div>")
     combined_line = html.escape(_section_caption("Combined", section_stats(combined)))
@@ -327,14 +407,14 @@ def _colhead(side: str) -> str:
     )
 
 
-def _slot(row: CommitRow | None, tz: ZoneInfo, side: str) -> str:
+def _slot(row: CommitRow | None, tz: ZoneInfo, side: str, chart_html: str = "") -> str:
     if row is None:
         return f'      <div class="slot {side} empty"></div>'
     return (
         f'      <div class="slot {side}">\n'
         f'        <table class="main">\n'
         f"{_COLS}\n"
-        f"          {_commit_block(row, tz, group=side)}\n"
+        f"          {_commit_block(row, tz, group=side, chart_html=chart_html)}\n"
         f"        </table>\n"
         f"      </div>"
     )
@@ -381,7 +461,13 @@ _THEAD = """      <thead>
       </thead>"""
 
 
-def _commit_block(commit: CommitRow, tz: ZoneInfo, *, group: str = "") -> str:
+def _commit_block(
+    commit: CommitRow,
+    tz: ZoneInfo,
+    *,
+    group: str = "",
+    chart_html: str = "",
+) -> str:
     url = commit_url(commit.git_remote, commit.git_commit)
     short = html.escape(commit.short_hash)
     full = html.escape(_hash_title(commit))
@@ -447,6 +533,7 @@ def _commit_block(commit: CommitRow, tz: ZoneInfo, *, group: str = "") -> str:
               {nested}
             </tbody>
           </table>
+          {chart_html}
         </td>
       </tr>
     </tbody>
@@ -642,6 +729,79 @@ _PAGE = """<!DOCTYPE html>
       table.main td {{ border-bottom: none; padding: 0.2rem 0.8rem; }}
       table.main tbody.commit {{ border-bottom: 1px solid var(--line); padding: 0.5rem 0; }}
     }}
+    .route-chart {{
+      margin-top: 0.85rem;
+      max-width: 100%;
+      container: route-chart / inline-size;
+    }}
+    .route-title {{
+      margin: 0 0 0.35rem;
+      font-size: 1rem;
+      font-weight: 650;
+    }}
+    .route-note, .route-marks {{
+      margin: 0 0 0.75rem;
+      font-size: 1rem;
+      line-height: 1.45;
+    }}
+    .route-panels {{
+      display: grid;
+      gap: 1rem;
+    }}
+    @container route-chart (inline-size > 40rem) {{
+      .route-panels {{ grid-template-columns: 1fr 1fr; }}
+    }}
+    .route-panel {{
+      margin: 0;
+      min-width: 0;
+    }}
+    .route-panel figcaption {{
+      font-size: 1rem;
+      font-weight: 650;
+      margin: 0 0 0.3rem;
+    }}
+    .route-chart svg {{
+      width: 100%;
+      height: auto;
+      display: block;
+      color: var(--ink);
+    }}
+    .route-axis {{ stroke: var(--line); stroke-width: 1; fill: none; }}
+    .route-line {{
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }}
+    .route-chart circle.route-line {{ fill: var(--accent); }}
+    .route-tick {{ stroke: #e6b15a; stroke-width: 1.5; }}
+    .route-label {{
+      fill: currentColor;
+      font-size: 13px;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }}
+    .route-chart summary {{
+      min-block-size: 1.5rem;
+      cursor: pointer;
+    }}
+    .route-values {{
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.35rem;
+    }}
+    .route-values th, .route-values td {{
+      text-align: start;
+      padding: 0.3rem 0.45rem;
+      border-bottom: 1px solid var(--line);
+      font-variant-numeric: tabular-nums;
+    }}
+    @media (pointer: coarse) {{
+      .route-chart summary {{ min-block-size: 2.75rem; }}
+    }}
+    @media (forced-colors: active) {{
+      .route-line, .route-tick, .route-axis {{ stroke: CanvasText; }}
+    }}
   </style>
 </head>
 <body>
@@ -653,12 +813,227 @@ _PAGE = """<!DOCTYPE html>
     <p class="updated">Version {version}</p>
   </main>
   <script>
+    var SVGNS = "http://www.w3.org/2000/svg";
+
+    function renderRouteCharts(row) {{
+      var nodes = row.querySelectorAll(".route-chart");
+      for (var i = 0; i < nodes.length; i++) renderRouteChart(nodes[i]);
+    }}
+
+    function renderRouteChart(root) {{
+      if (root.getAttribute("data-ready") === "1") return;
+      var dataNode = root.querySelector(".route-chart-data");
+      if (!dataNode) return;
+      var data;
+      try {{
+        data = JSON.parse(dataNode.textContent || "");
+      }} catch (err) {{
+        return;
+      }}
+      if (!data || !data.panels || !data.panels.length) return;
+      var wrap = document.createElement("div");
+      wrap.className = "route-panels";
+      for (var p = 0; p < data.panels.length; p++) {{
+        wrap.appendChild(renderRoutePanel(data, data.panels[p]));
+      }}
+      root.appendChild(wrap);
+      root.setAttribute("data-ready", "1");
+    }}
+
+    function renderRoutePanel(data, panel) {{
+      var fig = document.createElement("figure");
+      fig.className = "route-panel";
+      var cap = document.createElement("figcaption");
+      cap.textContent = panel.title + " (n=" + panel.n + ")";
+      fig.appendChild(cap);
+      fig.appendChild(renderRouteSvg(data, panel));
+      var marks = markSentence(panel.ticks || []);
+      if (marks) {{
+        var note = document.createElement("p");
+        note.className = "route-marks";
+        note.textContent = marks;
+        fig.appendChild(note);
+      }}
+      fig.appendChild(renderRouteValues(data, panel));
+      return fig;
+    }}
+
+    function renderRouteSvg(data, panel) {{
+      var svg = document.createElementNS(SVGNS, "svg");
+      svg.setAttribute("viewBox", "0 0 360 200");
+      svg.setAttribute("role", "img");
+      var title = document.createElementNS(SVGNS, "title");
+      title.textContent = panel.title + ". n=" + panel.n + ". Engaged share along the drive.";
+      svg.appendChild(title);
+      var left = 36, right = 348, top = 22, bottom = 140, cap = data.capKm || 10;
+      [0, 0.5, 1].forEach(function (tick) {{
+        var y = yPx(tick, top, bottom);
+        svg.appendChild(hLine(left, right, y, "route-axis"));
+        svg.appendChild(label(left - 6, y + 4, String(tick), "end"));
+      }});
+      [0, 2, 4, 6, 8, 10].forEach(function (km) {{
+        var x = xPx(km, left, right, cap);
+        var text = km === 10 ? "10 km" : String(km);
+        svg.appendChild(label(x, 178, text, km === 0 ? "start" : (km === 10 ? "end" : "middle")));
+      }});
+      var y = panel.y || [];
+      var binKm = data.binKm || 0.2;
+      var seg = [];
+      function flush() {{
+        if (seg.length === 1) {{
+          svg.appendChild(dot(seg[0][0], seg[0][1], left, right, top, bottom, cap));
+        }} else if (seg.length > 1) {{
+          svg.appendChild(poly(seg, left, right, top, bottom, cap));
+        }}
+        seg = [];
+      }}
+      for (var i = 0; i < y.length; i++) {{
+        if (y[i] === null || y[i] === undefined) {{
+          flush();
+          continue;
+        }}
+        seg.push([Math.min(cap, i * binKm), y[i]]);
+      }}
+      flush();
+      var ticks = panel.ticks || [];
+      for (var t = 0; t < ticks.length; t++) {{
+        var tx = xPx(ticks[t], left, right, cap);
+        var y0 = yPx(0, top, bottom);
+        svg.appendChild(vLine(tx, y0, y0 + 10, "route-tick"));
+      }}
+      return svg;
+    }}
+
+    function renderRouteValues(data, panel) {{
+      var details = document.createElement("details");
+      var summary = document.createElement("summary");
+      summary.textContent = "Values for " + panel.title;
+      details.appendChild(summary);
+      var table = document.createElement("table");
+      table.className = "route-values";
+      var head = document.createElement("thead");
+      var hr = document.createElement("tr");
+      ["Distance", "Engaged share"].forEach(function (name) {{
+        var th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = name;
+        hr.appendChild(th);
+      }});
+      head.appendChild(hr);
+      table.appendChild(head);
+      var body = document.createElement("tbody");
+      var y = panel.y || [];
+      var binKm = data.binKm || 0.2;
+      for (var i = 0; i < y.length; i++) {{
+        if (y[i] === null || y[i] === undefined) continue;
+        var tr = document.createElement("tr");
+        var dist = document.createElement("td");
+        var share = document.createElement("td");
+        dist.textContent = binLabel(i, binKm, y.length);
+        share.textContent = shareText(y[i]);
+        tr.appendChild(dist);
+        tr.appendChild(share);
+        body.appendChild(tr);
+      }}
+      table.appendChild(body);
+      details.appendChild(table);
+      return details;
+    }}
+
+    function binLabel(index, binKm, count) {{
+      var start = index * binKm;
+      if (index === count - 1) return start.toFixed(1) + " km and further";
+      return start.toFixed(1) + "–" + ((index + 1) * binKm).toFixed(1) + " km";
+    }}
+
+    function shareText(value) {{
+      if (value >= 0.995) return "1";
+      if (value <= 0.005) return "0";
+      return Number(value).toFixed(2);
+    }}
+
+    function markSentence(ticks) {{
+      if (!ticks.length) return "";
+      var parts = [];
+      for (var i = 0; i < ticks.length && i < 12; i++) parts.push(Number(ticks[i]).toFixed(1) + " km");
+      if (ticks.length === 1) return "Disengagement at " + parts[0] + ".";
+      if (ticks.length > 12) return ticks.length + " disengagements.";
+      if (parts.length === 2) return "Disengagements at " + parts[0] + " and " + parts[1] + ".";
+      return "Disengagements at " + parts.join(", ") + ".";
+    }}
+
+    function xPx(km, left, right, cap) {{
+      var clamped = km;
+      if (clamped < 0) clamped = 0;
+      if (clamped > cap) clamped = cap;
+      return left + (clamped / cap) * (right - left);
+    }}
+
+    function yPx(frac, top, bottom) {{
+      var f = frac;
+      if (f < 0) f = 0;
+      if (f > 1) f = 1;
+      return bottom - f * (bottom - top);
+    }}
+
+    function hLine(x1, x2, y, cls) {{
+      var line = document.createElementNS(SVGNS, "line");
+      line.setAttribute("x1", x1);
+      line.setAttribute("x2", x2);
+      line.setAttribute("y1", y);
+      line.setAttribute("y2", y);
+      line.setAttribute("class", cls);
+      return line;
+    }}
+
+    function vLine(x, y1, y2, cls) {{
+      var line = document.createElementNS(SVGNS, "line");
+      line.setAttribute("x1", x);
+      line.setAttribute("x2", x);
+      line.setAttribute("y1", y1);
+      line.setAttribute("y2", y2);
+      line.setAttribute("class", cls);
+      return line;
+    }}
+
+    function label(x, y, text, anchor) {{
+      var node = document.createElementNS(SVGNS, "text");
+      node.setAttribute("x", x);
+      node.setAttribute("y", y);
+      node.setAttribute("text-anchor", anchor);
+      node.setAttribute("class", "route-label");
+      node.textContent = text;
+      return node;
+    }}
+
+    function poly(seg, left, right, top, bottom, cap) {{
+      var node = document.createElementNS(SVGNS, "polyline");
+      var parts = [];
+      for (var i = 0; i < seg.length; i++) {{
+        parts.push(xPx(seg[i][0], left, right, cap) + "," + yPx(seg[i][1], top, bottom));
+      }}
+      node.setAttribute("points", parts.join(" "));
+      node.setAttribute("class", "route-line");
+      return node;
+    }}
+
+    function dot(km, frac, left, right, top, bottom, cap) {{
+      var node = document.createElementNS(SVGNS, "circle");
+      node.setAttribute("cx", xPx(km, left, right, cap));
+      node.setAttribute("cy", yPx(frac, top, bottom));
+      node.setAttribute("r", "2.5");
+      node.setAttribute("class", "route-line");
+      return node;
+    }}
+
     document.querySelectorAll("button.expand").forEach(function (btn) {{
       btn.addEventListener("click", function () {{
         var row = btn.closest("tbody").querySelector("tr.detail");
         var open = btn.getAttribute("aria-expanded") === "true";
         btn.setAttribute("aria-expanded", open ? "false" : "true");
-        if (row) row.hidden = open;
+        if (!row) return;
+        row.hidden = open;
+        if (!open) renderRouteCharts(row);
       }});
     }});
   </script>

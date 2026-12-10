@@ -1,4 +1,4 @@
-"""CLI: demo | backfill | nightly | sync-qlogs | generate | backfill-gps | commute-report | miles-report | recompute-miles | deploy."""
+"""CLI: demo | backfill | nightly | sync-qlogs | generate | backfill-gps | commute-report | miles-report | recompute-miles | backfill-engagement | deploy."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pathlib import Path
 from op_usage.cache import Cache
 from op_usage.commute import build_commute_report, format_commute_report, load_commute_route_ids
 from op_usage.config import load_settings
+from op_usage.engagement import fill_engagement_profiles
 from op_usage.gps import fill_gps_cache
 from op_usage.miles import build_miles_report, format_miles_report, recompute_miles
 from op_usage.pipeline import generate_from_cache, run_demo, run_pipeline
@@ -165,6 +166,20 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     sub.add_parser(
+        "backfill-engagement",
+        parents=[shared, jobs_flag],
+        help="Store engagement-along-route profiles from qlogs already on disk.",
+        description=(
+            "Read local qlogs and store one distance-bin profile per route "
+            "(sample counts, engaged counts, disengagement distances). "
+            "A route that already has the current profile version is skipped. "
+            "A route with no qlog is left without a row, so a later sync can "
+            "still be read. Does not download. Does not delete the sqlite "
+            "file, a drive row, or a qlog. Safe to stop and run again. Then "
+            "run generate, or wait for nightly, to refresh index.html."
+        ),
+    )
+    sub.add_parser(
         "recompute-miles",
         parents=[shared, jobs_flag],
         help="Store vEgo miles for parsed drives still on an older parser version.",
@@ -246,6 +261,27 @@ def main(argv: list[str] | None = None) -> int:
                 until=until,
             )
         print(text, end="")
+        return 0
+    if args.cmd == "backfill-engagement":
+        event_mod = None
+        if settings.parse_jobs <= 1:
+            event_mod = load_event_module(settings.openpilot_path, settings.cereal_path)
+        with Cache(settings.cache_path) as cache:
+            eng_stats = fill_engagement_profiles(
+                cache,
+                settings.qlog_dir,
+                event_mod=event_mod,
+                jobs=settings.parse_jobs,
+                openpilot_path=settings.openpilot_path,
+                cereal_path=settings.cereal_path,
+            )
+        print(
+            f"backfill-engagement updated={eng_stats.updated} "
+            f"empty={eng_stats.empty} "
+            f"skipped_current={eng_stats.skipped_current} "
+            f"skipped_missing={eng_stats.skipped_missing} "
+            f"failed={eng_stats.failed}"
+        )
         return 0
     if args.cmd in ("miles-report", "recompute-miles"):
         event_mod = None

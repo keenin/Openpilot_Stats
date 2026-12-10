@@ -264,6 +264,85 @@ def previous_end_hints(
     return out
 
 
+TO_WORK = "to_work"
+TO_HOME = "to_home"
+# Local start hour. Before this is dinner (~6 PM). At or after is night (~10 PM).
+HOME_SPLIT_HOUR = 20
+HOME_DINNER = "home_dinner"
+HOME_NIGHT = "home_night"
+
+
+def commute_direction(
+    drive: DriveRow,
+    *,
+    places: Places | None,
+    endpoints: RouteEndpoints | None,
+    hint_start: tuple[float, float] | None = None,
+) -> str | None:
+    """``to_work`` or ``to_home``. None when the ends do not say.
+
+    Same zone and near-place checks as the commute cascade. A missing
+    start can use ``hint_start``. That point is not stored. One fix is
+    not enough. No places file means no direction.
+    """
+    if places is None:
+        return None
+    if _has_start(endpoints):
+        hint_start = None
+    ends = endpoints
+    if hint_start is not None:
+        ends = _with_start(endpoints, drive.route_name, hint_start)
+    start, end = _fixes(ends)
+    if start is None or end is None:
+        return None
+    start_role = _place_role(start[0], start[1], places)
+    end_role = _place_role(end[0], end[1], places)
+    if start_role == "home" and end_role == "work":
+        return TO_WORK
+    if start_role == "work" and end_role == "home":
+        return TO_HOME
+    return None
+
+
+def route_kind(drive: DriveRow, direction: str | None, display_tz: str) -> str | None:
+    """Panel id for one commute drive. None when the direction is unknown.
+
+    Every work-bound drive is ``to_work``, including the return after dinner.
+    A home drive that starts before 20:00 local is ``home_dinner``.
+    At 20:00 or later it is ``home_night``.
+    """
+    if direction == TO_WORK:
+        return TO_WORK
+    if direction != TO_HOME:
+        return None
+    local = _local_start(drive, ZoneInfo(display_tz))
+    if local.hour >= HOME_SPLIT_HOUR:
+        return HOME_NIGHT
+    return HOME_DINNER
+
+
+def _place_role(lat: float, lon: float, places: Places) -> str | None:
+    """``home``, ``work``, or None when the point matches both or neither.
+
+    Inside a zone wins. Outside both zones, within the near distance of
+    exactly one place still counts. That is the near-miss commute case.
+    """
+    home, work = _zone_flags(lat, lon, places)
+    if home and not work:
+        return "home"
+    if work and not home:
+        return "work"
+    if home and work:
+        return None
+    near_home = _near_place(lat, lon, places.home.latitude, places.home.longitude)
+    near_work = _near_place(lat, lon, places.work.latitude, places.work.longitude)
+    if near_home and not near_work:
+        return "home"
+    if near_work and not near_home:
+        return "work"
+    return None
+
+
 def drop_reasons(drive: DriveRow) -> tuple[str, ...]:
     """Why a drive is left out of every stat. A drive can have more than one."""
     reasons: list[str] = []
