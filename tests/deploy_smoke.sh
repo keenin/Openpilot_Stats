@@ -183,7 +183,7 @@ if [[ "$ssh_log" == *"not-a-real-key"* ]]; then
   die "ssh invocation printed key material"
 fi
 
-echo "deploy: staged-tree guard rejects anything except index.html"
+echo "deploy: staged-tree guard rejects a file that is not on the allowlist"
 bad="$TMP/bad-tree"
 git init -b site "$bad"
 printf 'page\n' > "$bad/index.html"
@@ -193,12 +193,12 @@ set +e
 guard_err="$(
   # shellcheck disable=SC1090
   source "$DEPLOY"
-  assert_only_index_html "$bad" 2>&1
+  assert_allowlist "$bad" 2>&1
 )"
 guard_rc=$?
 set -e
 [[ "$guard_rc" -ne 0 ]] || die "guard should fail when extra files are staged"
-[[ "$guard_err" == *"only index.html"* ]] || die "guard error: $guard_err"
+[[ "$guard_err" == *"not on the site allowlist"* ]] || die "guard error: $guard_err"
 [[ "$guard_err" == *"extra.txt"* ]] || die "guard should name the extra file: $guard_err"
 
 good="$TMP/good-tree"
@@ -208,7 +208,7 @@ git -C "$good" add index.html
 # shellcheck disable=SC1090
 (
   source "$DEPLOY"
-  assert_only_index_html "$good"
+  assert_allowlist "$good"
 )
 
 echo "deploy: tilde expansion and shell quoting"
@@ -245,7 +245,7 @@ if grep -E 'git[[:space:]]+push[[:space:]].*(--force|-f)|push[[:space:]]+--force
 fi
 grep -q 'IdentitiesOnly=yes' "$DEPLOY" || die "ssh command missing IdentitiesOnly"
 grep -q 'StrictHostKeyChecking=accept-new' "$DEPLOY" || die "ssh command missing StrictHostKeyChecking"
-grep -q 'assert_only_index_html' "$DEPLOY" || die "deploy script does not call the tree guard"
+grep -q 'assert_allowlist' "$DEPLOY" || die "deploy script does not call the tree guard"
 grep -q 'assert_publishable_index' "$DEPLOY" || die "deploy script does not call the page guard"
 
 echo "deploy: incomplete page is refused and the branch stays"
@@ -308,5 +308,50 @@ set -e
 [[ "$(git --git-dir="$BARE" rev-parse site)" == "$held" ]] || die "incomplete page moved the branch"
 
 write_page "$SITE/index.html" "PAGE_V2"
+
+echo "deploy: unexpected source file is refused"
+printf 'nope\n' > "$SITE/oops.txt"
+held="$(git --git-dir="$BARE" rev-parse site)"
+set +e
+oops_err="$(run_deploy 2>&1)"
+oops_rc=$?
+set -e
+[[ "$oops_rc" -ne 0 ]] || die "unexpected file should fail"
+[[ "$oops_err" == *"not on the site allowlist"* ]] || die "unexpected error: $oops_err"
+[[ "$(git --git-dir="$BARE" rev-parse site)" == "$held" ]] || die "unexpected file moved the branch"
+rm -f "$SITE/oops.txt"
+
+echo "deploy: privacy scan rejects a coordinate word"
+mkdir -p "$SITE/routes"
+printf '{"note":"latitude"}\n' > "$SITE/routes/route-1.json"
+set +e
+priv_err="$(run_deploy 2>&1)"
+priv_rc=$?
+set -e
+[[ "$priv_rc" -ne 0 ]] || die "privacy hit should fail"
+[[ "$priv_err" == *"privacy scan failed"* ]] || die "privacy error: $priv_err"
+[[ "$priv_err" == *"coordinate-word"* ]] || die "privacy rule: $priv_err"
+[[ "$(git --git-dir="$BARE" rev-parse site)" == "$held" ]] || die "privacy hit moved the branch"
+rm -rf "$SITE/routes"
+
+echo "deploy: route files publish and a stale route file is removed"
+mkdir -p "$SITE/routes"
+write_page "$SITE/routes/route-1.html" "ROUTE1"
+write_page "$SITE/routes/route-2.html" "ROUTE2"
+printf '{"id":1,"binKm":0.2,"capKm":12}\n' > "$SITE/routes/route-1.json"
+printf '{"id":2,"binKm":0.2,"capKm":12}\n' > "$SITE/routes/route-2.json"
+printf '{"routes":[]}\n' > "$SITE/stats.json"
+write_page "$SITE/filter.html" "FILTER"
+run_deploy
+names="$(git --git-dir="$BARE" ls-tree -r --name-only site | sort)"
+[[ "$names" == *"routes/route-1.html"* ]] || die "route-1 missing: $names"
+[[ "$names" == *"routes/route-2.html"* ]] || die "route-2 missing: $names"
+[[ "$names" == *"stats.json"* ]] || die "stats.json missing: $names"
+[[ "$names" == *"filter.html"* ]] || die "filter.html missing: $names"
+rm -f "$SITE/routes/route-2.html" "$SITE/routes/route-2.json"
+run_deploy
+names="$(git --git-dir="$BARE" ls-tree -r --name-only site | sort)"
+[[ "$names" == *"routes/route-1.html"* ]] || die "route-1 dropped: $names"
+[[ "$names" != *"route-2"* ]] || die "stale route-2 still published: $names"
 
 echo "deploy smoke test passed"

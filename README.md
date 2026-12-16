@@ -20,10 +20,12 @@ Debian box (cron 04:15 PT)
   ├─ commute: home/work zones, else about 6 miles near a commute time
   ├─ a missing start can use the previous drive's stored end (not written back)
   ├─ old route-id list is the fallback when a drive has no usable GPS
-  └─ write site/index.html → git push branch site
+  └─ write the static site → git push branch site
 ```
 
-Deploy (`scripts/deploy.sh`, last step of `scripts/nightly.sh`) copies `site/index.html` into a separate clone of the orphan branch `site` and pushes that branch. Cloudflare Pages is Git-connected to `site`: no build command, output directory `/`. Custom domain `op-stats.keenin.com`. The branch stays a single `index.html`.
+Deploy (`scripts/deploy.sh`, last step of `scripts/nightly.sh`) copies an allowlist into a separate clone of the orphan branch `site` and pushes that branch. Cloudflare Pages is Git-connected to `site`: no build command, output directory `/`. Custom domain `op-stats.keenin.com`.
+
+The allowlist is `index.html`, `filter.html`, `stats.json`, and `routes/route-<id>.html` plus `routes/route-<id>.json`. Anything else in the build directory stops the deploy. The script removes a file on the branch that this build did not emit. It scans every file for coordinates, route ids, map links, and clock times, and it does not push if that scan hits. Push is never a force push.
 
 On the Debian server the GitHub deploy key (write access to this repo only) lives at `~/.ssh/opstats_deploy` (`chmod 600`, no passphrase). Override `OP_USAGE_DEPLOY_KEY`. The clone lives at `~/.cache/op-usage/site-repo` (`OP_USAGE_SITE_REPO_DIR`), outside this checkout. Remote default `git@github.com:keenin/Openpilot_Stats.git` (`OP_USAGE_SITE_REMOTE`). Commit author default `op-stats bot <keenin@users.noreply.github.com>` (`OP_USAGE_GIT_NAME`, `OP_USAGE_GIT_EMAIL`).
 
@@ -35,8 +37,9 @@ CRON_TZ=America/Los_Angeles
 ```
 
 
-- **Include a drive** only when it lasted at least 3 minutes, it is at least 1 mile, and openpilot engaged at least once.
-- A drive that fails any of those is left out of every stat and every total.
+- **Include a drive** on the public site when it is at least 1 mile and openpilot was engaged for at least 1 minute. Distance is checked first. Miles are the qlog integral when that value is stored. Otherwise they are comma distance.
+- A drive that fails either cut is left out of every public stat, chart, and route page. The sqlite row stays.
+- The older 3-minute wall-clock cut still applies to `commute-report` and to the `current` lines in `route-report`. The public site uses the `filtered` cut.
 - One drive is one route. Routes are not joined together.
 - **List a group** once it has one qualifying drive.
 - **Other branches:** one row per git SHA.
@@ -212,9 +215,13 @@ A drive with no GPS, or with only one end, can join an existing route when one s
 
 The representative is the good-coverage drive closest to the others in the route. A low-coverage drive may join. It does not become the representative. `recluster-routes` is the only command that picks the representative again.
 
-A route between the home place and the work place is named `Commute (to work)` or `Commute (home)`. Several variants are numbered. The page still uses the old commute rules. This report compares the two after the 1 mile and 1 minute filter.
+A route between the home place and the work place is named `Commute (to work)` or `Commute (home)`. Several variants are numbered. The public route list uses these names. The branch tables still split on the older commute cascade. This report compares the two after the 1 mile and 1 minute filter.
 
-Thresholds live in `~/.config/op-usage/routes.json`. Set `OP_USAGE_ROUTES` to use another path. A missing file uses the built-in numbers. The file has thresholds only. It has no coordinates. Optional names live in `~/.config/op-usage/route_labels.json` (`OP_USAGE_ROUTE_LABELS`). A missing file is fine. The file maps a route number to a label, for example `{"1": "Store"}`.
+Thresholds live in `~/.config/op-usage/routes.json`. Set `OP_USAGE_ROUTES` to use another path. A missing file uses the built-in numbers. The file has thresholds only. It has no coordinates. `commute_zone_m` defaults to 2000. An endpoint within that distance of the configured home place counts as home before the 250 m cluster step. The same rule applies to work. The nearer place wins. A point farther out still uses the 250 m radius.
+
+A drive that matches a commute path but fails the length check does not join that commute route. A second drive with the same path and a similar length forms a numbered commute variant, `Commute (to work) 2` or `Commute (home) 2`.
+
+Optional names live in `~/.config/op-usage/route_labels.json` (`OP_USAGE_ROUTE_LABELS`). A missing file is fine. The file maps a route number to a label, for example `{"1": "Store"}`. The label replaces the generated name on the public page. Keep labels generic. Do not put a street or a town in the file.
 
 Do not commit traces, place lists, route labels, or the report. Do not put them on the site.
 
@@ -228,8 +235,18 @@ python3 -m op_usage route-report --since 2024-01-01 --until 2024-01-31
 
 `backfill-traces` reads qlogs already on disk. It does not download. It does not delete a drive, a trace, or a qlog. A current trace is skipped. Stop the command and run it again to continue. The second run changes nothing.
 
-`recluster-routes` rebuilds the groups from the stored traces. Route numbers stay. New routes get the next number. This is the full rebuild.
+`recluster-routes` rebuilds the groups from the stored traces. Route numbers stay. New routes get the next number. This is the full rebuild. Run it again after `commute_zone_m` changes, and after this version, so starts near home join the commute. Nightly does not do that rebuild.
 
-Nightly stores a trace only while it parses that drive. It does not walk old drives. After `recluster-routes`, nightly can attach a new drive to the nearest route. It does not rebuild every route.
+Nightly stores a trace only while it parses that drive. It does not walk old drives. After `recluster-routes`, nightly can attach a new drive to the nearest route. It does not rebuild every route. The log line `assign-routes runtime_s=` is that step.
 
-`route-report` prints counts to stdout. It also writes `route-report.txt` next to the sqlite file (`~/.cache/op-usage/route-report.txt` when the cache is there). It prints route counts, drives per route, one-offs, Unknown, fallback, commute differences, near misses, a coverage histogram, place suggestions, branch totals, and runtime. It does not print coordinates. It does not change `index.html`.
+`route-report` prints counts to stdout. It also writes `route-report.txt` next to the sqlite file (`~/.cache/op-usage/route-report.txt` when the cache is there). It prints route counts, drives per route, one-offs, Unknown, fallback, commute differences, the commute zone size, how many drives joined a commute because of that zone, near misses, a coverage histogram, place suggestions, branch totals for the old cut and the public cut, and runtime. It does not print coordinates. It does not change the site.
+
+# Public routes
+
+The main page lists numbered routes by drive count. A row has the name, the drive count, the typical length, engage %, disengagements per 10 mi, and the best branch with its drive count. Commute routes are `Commute (to work)` and `Commute (home)`. A second path in the same direction gets a number. A label file replaces the name. One-off drives sit in a collapsed list with the date and the length. Unknown drives are a count. A one-off has no page.
+
+Each numbered route has `routes/route-<id>.html`. The page has the engagement chart for each branch and commit, and a branch and commit table in the same style as the main tables. Branches are not merged. A long route's distance axis runs past 10 km.
+
+`filter.html` compares Commute (every commute route, both directions), one route, or all routes. Pick one or more branches. Each branch and commit is its own row and its own chart line. The page adds the raw miles, seconds, and disengagements, then calculates the rates. It does not average rates.
+
+`stats.json` holds those raw sums. `routes/route-<id>.json` holds the distance bins for that route. The filter page loads a bin file when it needs the chart.

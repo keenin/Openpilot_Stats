@@ -32,6 +32,10 @@ class RouteConfig:
     accuracy_m: float = 50.0
     # Start and end fixes within this distance share a place.
     place_radius_m: float = 250.0
+    # An endpoint this close to configured home or work counts as that
+    # place before the 250 m cluster step. Non-commute places stay at
+    # place_radius_m. 0 turns the zone off.
+    commute_zone_m: float = 2000.0
     # A drive matches a route when it stays inside this distance.
     match_m: float = 300.0
     # Share of the drive trace that must lie on the route.

@@ -351,7 +351,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "recluster-routes":
         with Cache(settings.cache_path) as cache:
-            clustered = recluster_routes(cache, load_route_config())
+            clustered = recluster_routes(
+                cache,
+                load_route_config(),
+                places_from_path(settings.places_path),
+            )
         print(
             f"recluster-routes routes={clustered.routes} "
             f"one_offs={clustered.one_offs} "

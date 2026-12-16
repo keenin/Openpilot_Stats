@@ -26,6 +26,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
+from op_usage import MIN_DURATION_S
 from op_usage.aggregate import qualifies
 from op_usage.cache import Cache, DriveRow, EngagementRow, RouteEndpoints
 from op_usage.commute import (
@@ -166,6 +167,8 @@ def build_branch_chart(
     endpoints_by_route: Mapping[str, RouteEndpoints],
     hints: Mapping[str, tuple[float, float]],
     display_tz: str,
+    min_duration_s: float = MIN_DURATION_S,
+    min_engaged_s: float = 0.0,
 ) -> BranchChart | None:
     """Chart for one commute group, or None when no panel has enough drives.
 
@@ -181,7 +184,11 @@ def build_branch_chart(
     """
     if places is None:
         return None
-    included = [drive for drive in drives if qualifies(drive)]
+    included = [
+        drive
+        for drive in drives
+        if qualifies(drive, min_duration_s=min_duration_s, min_engaged_s=min_engaged_s)
+    ]
     by_kind: dict[str, list[DriveRow]] = {kind: [] for kind in PANEL_ORDER}
     for drive in included:
         direction = commute_direction(

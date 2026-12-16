@@ -22,6 +22,7 @@ from op_usage.routes import (
     cluster_endpoints,
     display_names,
     home_work_place_ids,
+    joined_because_of_zone,
     miles_within_typical,
     route_commit_sums,
     route_exclude_reason,
@@ -121,6 +122,12 @@ def render_route_report(
     lines.append(f"commute_routes={commute_routes}")
     lines.append(f"commute_cascade={cascade_count}")
     lines.append(f"commute_differ={len(differ)}")
+    lines.append(f"commute_zone_m={_zone_text(cfg.commute_zone_m)}")
+    lines.append(
+        "commute_zone_joined={count}".format(
+            count=_zone_joined(passing, assignments, traces, route_defs, places, cfg, home_id, work_id)
+        )
+    )
     lines.append(f"dropped={dropped_miles + dropped_engaged}")
     lines.append(f"dropped_miles={dropped_miles}")
     lines.append(f"dropped_engaged={dropped_engaged}")
@@ -209,6 +216,33 @@ def write_route_report(path: Path, text: str) -> None:
     finally:
         os.close(fd)
     os.chmod(path, 0o600)
+
+
+def _zone_text(meters: float) -> str:
+    if meters == int(meters):
+        return str(int(meters))
+    return f"{meters:.1f}"
+
+
+def _zone_joined(drives, assignments, traces, routes, places, cfg: RouteConfig, home_id, work_id) -> int:
+    """Drives on a commute route only because an end sat inside the zone."""
+    if places is None:
+        return 0
+    count = 0
+    for drive in drives:
+        if not _on_commute_route(assignments.get(drive.route_name), routes, home_id, work_id):
+            continue
+        trace = traces.get(drive.route_name)
+        if trace is None or not trace.points:
+            continue
+        start = trace.points[0]
+        hit = joined_because_of_zone(start[0], start[1], places, cfg)
+        if not hit and len(trace.points) >= 2:
+            end = trace.points[-1]
+            hit = joined_because_of_zone(end[0], end[1], places, cfg)
+        if hit:
+            count += 1
+    return count
 
 
 def _keep(drive: DriveRow, cfg: RouteConfig) -> bool:

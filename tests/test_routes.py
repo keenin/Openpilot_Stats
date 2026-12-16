@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -17,8 +19,17 @@ from op_usage.places import distance_m, write_places_file, Place, Places
 from op_usage.qlog import load_event_module
 from op_usage.route_config import RouteConfig, load_route_config
 from op_usage.route_report import render_route_report
-from op_usage.routes import recluster_routes, assign_new_drives, route_commit_sums, route_exclude_reason
-from op_usage.site import render_site
+from op_usage.privacy import scan_text, scan_tree
+from op_usage.publish import axis_cap_km, build_site_files, combine_rows, published, write_site_files
+from op_usage.routes import (
+    assign_new_drives,
+    display_names,
+    home_work_place_ids,
+    recluster_routes,
+    route_commit_sums,
+    route_exclude_reason,
+)
+from op_usage.site import format_miles, format_pct, render_site
 from op_usage.traces import encode_trace_qlog, extract_trace_from_qlogs, backfill_traces, trace_params
 
 HOME = (0.0, 0.0)
@@ -61,7 +72,18 @@ def _path(coords) -> tuple:
     return tuple(points)
 
 
-def _seed(cache, name, start_ms, *, qlog_miles=MILES, engaged=600.0, length=MILES, branch="nightly", commit="abc1111"):
+def _seed(
+    cache,
+    name,
+    start_ms,
+    *,
+    qlog_miles=MILES,
+    engaged=600.0,
+    length=MILES,
+    branch="nightly",
+    commit="abc1111",
+    total_s=600.0,
+):
     cache.upsert_route_meta(
         drive_row(
             route_name=name,
@@ -69,7 +91,7 @@ def _seed(cache, name, start_ms, *, qlog_miles=MILES, engaged=600.0, length=MILE
             start_time_utc_ms=start_ms,
             end_time_utc_ms=start_ms + 600_000,
             length_miles=length,
-            total_drive_time_s=600.0,
+            total_drive_time_s=total_s,
             git_commit=commit,
             git_branch=branch,
             engaged_time_s=None,
@@ -481,7 +503,7 @@ def test_generated_page_changes_only_the_version() -> None:
         generated_at=datetime(2026, 9, 11, 10, 0, tzinfo=TZ),
         display_tz="America/Los_Angeles",
     )
-    assert SITE_VERSION == "1.5.1"
+    assert SITE_VERSION == "1.6.0"
     assert page.count(SITE_VERSION) == 1
     assert "drive_traces" not in page
     assert "recluster-routes" not in page
@@ -490,7 +512,7 @@ def test_generated_page_changes_only_the_version() -> None:
     assert "drive_traces" not in source
     assert "route_assignments" not in source
     masked = page.replace(SITE_VERSION, "1.5.0")
-    assert "1.5.1" not in masked
+    assert "1.6.0" not in masked
     assert "Version 1.5.0" in masked
 
 
@@ -549,6 +571,271 @@ def test_exclude_reason_checks_distance_first() -> None:
     assert route_exclude_reason(short) == "miles"
     assert route_exclude_reason(brief) == "engaged"
     assert route_exclude_reason(ok) is None
+
+
+def _north(meters: float) -> float:
+    return meters / 111_320.0
+
+
+def _road(start_lat: float, work_lat: float = 0.08):
+    coords = [(start_lat, 0.0)]
+    if abs(start_lat) > 1e-12:
+        coords.append((0.0, 0.0))
+    for step in range(1, 9):
+        coords.append((work_lat * step / 8.0, 0.0))
+    return coords
+
+
+def _zone_places() -> Places:
+    return Places(home=Place(0.0, 0.0, 150.0), work=Place(0.08, 0.0, 500.0))
+
+
+def _commute_ids(cache, places: Places) -> set[int]:
+    home_id, work_id = home_work_place_ids(cache.place_map(), places, place_radius_m=250.0)
+    names = display_names(list(cache.route_def_map().values()), home_id, work_id, {})
+    return {route_id for route_id, name in names.items() if name.startswith("Commute")}
+
+
+def test_commute_zone_keeps_offset_starts_on_the_commute(tmp_path: Path) -> None:
+    places = _zone_places()
+    miles = 8.0
+    with Cache(tmp_path / "c.sqlite") as cache:
+        _seed(cache, _name(1), _ms(9, day=1), qlog_miles=miles, length=miles)
+        _put(cache, _name(1), _road(0.0))
+        _seed(cache, _name(2), _ms(9, day=2), qlog_miles=miles, length=miles)
+        _put(cache, _name(2), _road(0.0))
+        _seed(cache, _name(3), _ms(9, day=3), qlog_miles=miles, length=miles)
+        _put(cache, _name(3), _road(-_north(390)))
+        _seed(cache, _name(4), _ms(9, day=4), qlog_miles=miles, length=miles)
+        _put(cache, _name(4), _road(-_north(1500)))
+        _seed(cache, _name(5), _ms(9, day=5), qlog_miles=miles, length=miles)
+        _put(cache, _name(5), [(_north(3000), 0.0), (0.04, 0.04)])
+        recluster_routes(cache, RouteConfig(), places)
+        commute = _commute_ids(cache, places)
+        assert _ids(cache)[_name(3)][1] in commute
+        assert _ids(cache)[_name(4)][1] in commute
+        assert _ids(cache)[_name(5)][1] not in commute
+        text = render_route_report(
+            cache,
+            cfg=RouteConfig(),
+            places=places,
+            route_ids=set(),
+            display_tz="America/Los_Angeles",
+        )
+        assert "commute_zone_m=2000" in text
+        assert "commute_zone_joined=2" in text
+        assert "latitude" not in text
+        assert "longitude" not in text
+        assert "0.08" not in text
+
+
+def test_length_miss_forms_a_commute_variant(tmp_path: Path) -> None:
+    places = _zone_places()
+    with Cache(tmp_path / "c.sqlite") as cache:
+        _seed(cache, _name(1), _ms(9, day=1), qlog_miles=5.5, length=5.5)
+        _put(cache, _name(1), _road(0.0))
+        _seed(cache, _name(2), _ms(9, day=2), qlog_miles=5.5, length=5.5)
+        _put(cache, _name(2), _road(0.0))
+        _seed(cache, _name(3), _ms(9, day=3), qlog_miles=12.0, length=12.0)
+        _put(cache, _name(3), _road(0.0))
+        _seed(cache, _name(4), _ms(9, day=4), qlog_miles=12.0, length=12.0)
+        _put(cache, _name(4), _road(0.0))
+        recluster_routes(cache, RouteConfig(), places)
+        short = _ids(cache)[_name(1)][1]
+        long = _ids(cache)[_name(3)][1]
+        assert short is not None and long is not None
+        assert short != long
+        assert _ids(cache)[_name(4)][1] == long
+        names = display_names(
+            list(cache.route_def_map().values()),
+            *_home_work(cache, places),
+            {},
+        )
+        assert names[short].startswith("Commute (to work)")
+        assert names[long].startswith("Commute (to work)")
+        assert names[short] != names[long]
+
+
+def test_return_links_are_mutual_and_pick_the_busiest(tmp_path: Path) -> None:
+    straight = _line((0.0, 0.0), (0.02, 0.0))
+    offset = [(0.0, 0.0), (0.01, 0.012), (0.02, 0.0)]
+    busy = [(0.02, 0.0), (0.01, -0.012), (0.0, 0.0)]
+    quiet = [(0.02, 0.0), (0.01, -0.02), (0.0, 0.0)]
+    with Cache(tmp_path / "c.sqlite") as cache:
+        for number, path in ((1, straight), (2, straight)):
+            _seed(cache, _name(number), _ms(9, day=number))
+            _put(cache, _name(number), path)
+        for number, path in ((3, offset), (4, offset)):
+            _seed(cache, _name(number), _ms(10, day=number))
+            _put(cache, _name(number), path)
+        for number in range(5, 10):
+            _seed(cache, _name(number), _ms(11, day=number))
+            _put(cache, _name(number), busy)
+        for number in (10, 11):
+            _seed(cache, _name(number), _ms(12, day=number))
+            _put(cache, _name(number), quiet)
+        recluster_routes(cache, RouteConfig())
+        defs = cache.route_def_map()
+        for route in defs.values():
+            pair = route.pair_route_id
+            if pair is None:
+                continue
+            assert defs[pair].pair_route_id == route.route_id
+        forward = _ids(cache)[_name(1)][1]
+        busy_id = _ids(cache)[_name(5)][1]
+        assert forward is not None and busy_id is not None
+        assert defs[busy_id].pair_route_id == forward
+        assert defs[forward].pair_route_id == busy_id
+
+
+def test_public_files_are_stable_filtered_and_private(tmp_path: Path) -> None:
+    places = _zone_places()
+    when = datetime(2026, 9, 11, 10, 0, tzinfo=TZ)
+    miles = 8.0
+    with Cache(tmp_path / "c.sqlite") as cache:
+        _seed(cache, _name(1), _ms(9, day=1), qlog_miles=miles, length=miles, commit="abc1111aaa")
+        _put(cache, _name(1), _road(0.0))
+        _seed(cache, _name(2), _ms(9, day=2), qlog_miles=miles, length=miles, commit="abc1111aaa")
+        _put(cache, _name(2), _road(0.0))
+        _seed(
+            cache,
+            _name(3),
+            _ms(18, day=3),
+            qlog_miles=miles,
+            length=miles,
+            branch="release",
+            commit="def2222bbb",
+        )
+        _put(cache, _name(3), _road(0.0)[::-1])
+        _seed(
+            cache,
+            _name(4),
+            _ms(18, day=4),
+            qlog_miles=miles,
+            length=miles,
+            branch="release",
+            commit="def2222bbb",
+        )
+        _put(cache, _name(4), _road(0.0)[::-1])
+        _seed(cache, _name(5), _ms(9, day=27), qlog_miles=0.4, engaged=600.0, length=0.4)
+        _put(cache, _name(5), _road(0.0))
+        _seed(cache, _name(6), _ms(9, day=28), qlog_miles=miles, engaged=30.0, length=miles)
+        _put(cache, _name(6), _road(0.0))
+        _seed(
+            cache,
+            _name(7),
+            _ms(9, day=26),
+            qlog_miles=miles,
+            engaged=90.0,
+            length=miles,
+            total_s=100.0,
+        )
+        _put(cache, _name(7), _road(0.0))
+        cache.save_engagement(
+            _name(1),
+            profile_version=1,
+            bin_m=200,
+            sample_counts=(4,) * 60,
+            engaged_counts=(3,) * 60,
+            disengage_m=(12000.0,),
+        )
+        kept = len(list(cache.iter_drives()))
+        recluster_routes(cache, RouteConfig(), places)
+        kwargs = _publish_kwargs(cache, places, when)
+        first = build_site_files(**kwargs)
+        second = build_site_files(**kwargs)
+        for name, text in first.items():
+            if name.endswith(".json"):
+                assert second[name] == text
+        stats = json.loads(first["stats.json"])
+        ids_before = [item["id"] for item in stats["routes"]]
+        assert ids_before
+        commute_ids = {item["id"] for item in stats["routes"] if item["commute"]}
+        assert commute_ids
+        combined = combine_rows(stats["rows"], commute_ids)
+        assert sum(row["drives"] for row in combined) == sum(
+            row["drives"] for row in stats["rows"] if row["route"] in commute_ids
+        )
+        assert abs(
+            sum(row["miles"] for row in combined)
+            - sum(row["miles"] for row in stats["rows"] if row["route"] in commute_ids)
+        ) < 1e-6
+        forward = _ids(cache)[_name(1)][1]
+        assert forward is not None
+        nightly = combine_rows(stats["rows"], {forward}, {"nightly"})
+        page = first[f"routes/route-{forward}.html"]
+        for row in nightly:
+            assert format_miles(row["miles"]) in page
+            assert format_pct(100.0 * row["engagedS"] / row["totalS"]) in page
+        assert "100 * row.engagedS / row.totalS" in first["filter.html"]
+        assert "acc.engaged[i] / acc.samples[i]" in first["filter.html"]
+        route_json = json.loads(first[f"routes/route-{forward}.json"])
+        assert route_json["capKm"] > 10
+        assert route_json["capKm"] == axis_cap_km(60, miles)
+        assert f'"capKm":{route_json["capKm"]}' in page
+        blob = "\n".join(first.values())
+        assert "2026-01-27" not in blob
+        assert "2026-01-28" not in blob
+        assert "2026-01-26" in page
+        assert _name(1) not in blob
+        site = tmp_path / "site"
+        write_site_files(site, first)
+        assert scan_tree(site) == []
+        generated = [path for path in site.rglob("*") if path.suffix in {".html", ".json"}]
+        assert {path.relative_to(site).as_posix() for path in generated} == set(first)
+        assert len(list(cache.iter_drives())) == kept
+        assert cache.get_drive(_name(5)) is not None
+        assert cache.get_drive(_name(6)) is not None
+        assert not published(cache.get_drive(_name(5)))
+        assert not published(cache.get_drive(_name(6)))
+        assert published(cache.get_drive(_name(7)))
+
+        _seed(cache, _name(8), _ms(9, day=8), qlog_miles=miles, length=miles, commit="abc1111aaa")
+        _put(cache, _name(8), _road(0.0))
+        started = time.perf_counter()
+        assign_new_drives(cache, RouteConfig(), places)
+        assert time.perf_counter() - started < 2.0
+        assert _ids(cache)[_name(1)][1] == forward
+        assert _ids(cache)[_name(8)][1] == forward
+        later = build_site_files(**_publish_kwargs(cache, places, when))
+        later_ids = [item["id"] for item in json.loads(later["stats.json"])["routes"]]
+        assert later_ids[: len(ids_before)] == ids_before or set(ids_before) <= set(later_ids)
+        assert _ids(cache)[_name(1)][1] == 1 or forward in {item["id"] for item in json.loads(later["stats.json"])["routes"]}
+
+
+def test_privacy_scan_flags_a_route_id_and_a_clock_time() -> None:
+    assert "route-id" in scan_text("aabbccddeeff0011|00000001--synth")
+    assert "drive-time" in scan_text("2026-01-15 09:04 start")
+    assert scan_text("Updated 2026-09-11 03:00 PDT\n2026-01-15\n") == []
+    assert scan_text("Commute (to work)") == []
+
+
+def test_routes_file_sets_the_commute_zone(tmp_path: Path) -> None:
+    path = tmp_path / "routes.json"
+    path.write_text('{"commute_zone_m": 1500}\n', encoding="utf-8")
+    assert load_route_config(path).commute_zone_m == 1500.0
+
+
+def _home_work(cache, places: Places):
+    return home_work_place_ids(cache.place_map(), places, place_radius_m=250.0)
+
+
+def _publish_kwargs(cache, places: Places, when: datetime) -> dict:
+    return {
+        "drives": list(cache.iter_drives()),
+        "generated_at": when,
+        "display_tz": "America/Los_Angeles",
+        "commute_route_ids": None,
+        "weights_lookup": None,
+        "places": places,
+        "endpoints_by_route": {},
+        "profiles_by_route": cache.engagement_map(),
+        "assignments": cache.assignment_map(),
+        "route_defs": list(cache.route_def_map().values()),
+        "stored_places": cache.place_map(),
+        "labels": {1: "Store"},
+        "cfg": RouteConfig(),
+    }
 
 
 def _ab_pair(cache, left: int, right: int, commit: str = "abc1111") -> None:

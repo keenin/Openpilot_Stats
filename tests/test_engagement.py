@@ -461,7 +461,7 @@ def test_chart_is_inside_the_collapsed_commute_row() -> None:
     assert 'content="width=device-width, initial-scale=1"' in page
     assert ".route-chart svg" in page and "width: 100%" in page
     assert f"Version {SITE_VERSION}" in page
-    assert SITE_VERSION == "1.5.1"
+    assert SITE_VERSION == "1.6.0"
     script = alpha_slot[alpha_slot.index("route-chart-data") : alpha_slot.index("</script>", alpha_slot.index("route-chart-data"))]
     assert "dongle|" not in script
     assert "0.2" in script
