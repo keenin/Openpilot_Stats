@@ -7,6 +7,9 @@ commute_routes.txt
 # Home/work centers. Belongs in ~/.config, never in git.
 places.json
 places.toml
+# Route thresholds and private labels. Belong in ~/.config, never in git.
+routes.json
+route_labels.json
 **/*.pem
 **/*.key
 

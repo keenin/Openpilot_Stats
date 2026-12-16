@@ -24,6 +24,9 @@ from op_usage.gps import fill_gps_cache
 from op_usage.places import places_from_path
 from op_usage.miles import recompute_miles
 from op_usage.qlog import EngagedResult, extract_engaged_time_from_qlogs, load_event_module
+from op_usage.route_config import load_route_config
+from op_usage.routes import assign_new_drives
+from op_usage.traces import TraceExtract, TraceParams, extract_trace_from_qlogs, trace_params
 from op_usage.qlog_store import list_local_segments, load_route_qlogs, missing_segments, split_route_name
 from op_usage.site import render_drives, write_site
 from op_usage.weights import make_weights_lookup
@@ -57,6 +60,7 @@ class _ParseJob:
     maxqlog: int | None
     total_drive_time_s: float
     qlog_parsed: bool
+    trace: TraceParams
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,7 @@ class _ParseOutcome:
     missing: tuple[int, ...] = ()
     result: EngagedResult | None = None
     error: str = ""
+    trace: TraceExtract | None = None
 
 
 def generate_from_cache(settings: Settings, cache: Cache) -> Path:
@@ -345,6 +350,9 @@ def run_pipeline(
                 openpilot_path=settings.openpilot_path,
                 cereal_path=settings.cereal_path,
             )
+            # New drives only, and only after an explicit recluster.
+            # This does not read old qlogs again.
+            assign_new_drives(cache, load_route_config())
 
         cache.mark_run()
         cache.commit()
@@ -366,6 +374,7 @@ def _parse_local_qlogs(
     pool; workers return parse results and the parent commits `save_engaged`.
     """
     jobs = max(1, int(settings.parse_jobs or 1))
+    trace = trace_params(load_route_config())
     work: list[_ParseJob] = []
     for name in need_parse:
         row = cache.get_drive(name)
@@ -379,6 +388,7 @@ def _parse_local_qlogs(
                 maxqlog=row.maxqlog,
                 total_drive_time_s=row.total_drive_time_s,
                 qlog_parsed=row.qlog_parsed,
+                trace=trace,
             )
         )
     if not work:
@@ -452,6 +462,7 @@ def _init_parse_worker(
 def _parse_route_job(job: _ParseJob, event_mod=None) -> _ParseOutcome:
     """Disk + parse only. Picklable for spawn; must not open sqlite or hit Comma."""
     mod = event_mod if event_mod is not None else _WORKER_EVENT_MOD
+    trace: TraceExtract | None = None
     try:
         blobs = load_route_qlogs(
             Path(job.qlog_dir),
@@ -472,6 +483,7 @@ def _parse_route_job(job: _ParseJob, event_mod=None) -> _ParseOutcome:
                 have=tuple(have),
                 missing=tuple(missing),
             )
+        trace = _safe_trace(blobs, mod, job.trace)
         result = extract_engaged_time_from_qlogs(blobs, event_mod=mod)
         if result.sample_count == 0:
             return _ParseOutcome(
@@ -481,6 +493,7 @@ def _parse_route_job(job: _ParseJob, event_mod=None) -> _ParseOutcome:
                 total_drive_time_s=job.total_drive_time_s,
                 maxqlog=job.maxqlog,
                 result=result,
+                trace=trace,
             )
         return _ParseOutcome(
             route_name=job.route_name,
@@ -489,6 +502,7 @@ def _parse_route_job(job: _ParseJob, event_mod=None) -> _ParseOutcome:
             total_drive_time_s=job.total_drive_time_s,
             maxqlog=job.maxqlog,
             result=result,
+            trace=trace,
         )
     except Exception as exc:
         return _ParseOutcome(
@@ -498,7 +512,17 @@ def _parse_route_job(job: _ParseJob, event_mod=None) -> _ParseOutcome:
             total_drive_time_s=job.total_drive_time_s,
             maxqlog=job.maxqlog,
             error=str(exc),
+            trace=trace,
         )
+
+
+def _safe_trace(blobs, event_mod, params: TraceParams) -> TraceExtract | None:
+    """Trace from bytes already loaded for the engaged-time parse."""
+    try:
+        return extract_trace_from_qlogs(blobs, event_mod, params)
+    except Exception as exc:
+        log.warning("trace extract failed: %s", type(exc).__name__)
+        return None
 
 
 def _commit_parse_outcome(
@@ -513,6 +537,17 @@ def _commit_parse_outcome(
 ) -> None:
     """Parent-only sqlite writes. One writer; workers never open the cache."""
     name = outcome.route_name
+    if outcome.trace is not None:
+        extract = outcome.trace
+        cache.save_trace(
+            name,
+            trace_version=extract.trace_version,
+            extract_key=extract.extract_key,
+            coverage=extract.coverage,
+            distance_m=extract.distance_m,
+            points=extract.points,
+        )
+        cache.commit()
     prefix = f"  [{done}/{total}] " if log_progress else "  "
     if outcome.kind == "missing":
         missing = list(outcome.missing) if outcome.maxqlog is not None else "unknown"

@@ -13,8 +13,11 @@ qlog_miles.
 route_engagement holds one distance-bin profile per route (sample
 counts, engaged counts, disengagement distances). It is created if
 missing. Rows are updated in place. Opening the cache does not delete
-them, and schema_version stays put so a new table does not force a
-qlog reparse.
+them.
+
+drive_traces, route_places, route_defs, and route_assignments are
+private route data. They are created if missing. Opening the cache
+does not delete them and does not reparse qlogs.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ from typing import Iterable, Iterator
 from op_usage import MIN_MILES
 from op_usage.config import is_live_cache_path
 
-SCHEMA_VERSION = "5"  # override_time_s; does not auto-clear qlog rows
+SCHEMA_VERSION = "6"  # route tables; does not auto-clear qlog rows
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -91,6 +94,45 @@ CREATE TABLE IF NOT EXISTS route_engagement (
   disengage_m TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS drive_traces (
+  route_name TEXT PRIMARY KEY,
+  trace_version INTEGER NOT NULL,
+  extract_key TEXT NOT NULL,
+  coverage REAL NOT NULL,
+  distance_m REAL NOT NULL,
+  points TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS route_places (
+  place_id INTEGER PRIMARY KEY,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  point_count INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS route_defs (
+  route_id INTEGER PRIMARY KEY,
+  start_place INTEGER NOT NULL,
+  end_place INTEGER NOT NULL,
+  representative TEXT NOT NULL,
+  typical_miles REAL,
+  first_start_ms INTEGER NOT NULL,
+  pair_route_id INTEGER,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS route_assignments (
+  route_name TEXT PRIMARY KEY,
+  status TEXT NOT NULL,
+  route_id INTEGER,
+  start_place INTEGER,
+  end_place INTEGER,
+  reason TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 """
 
 
@@ -142,6 +184,53 @@ class RouteEndpoints:
     @property
     def usable(self) -> bool:
         return None not in (self.start_lat, self.start_lon, self.end_lat, self.end_lon)
+
+
+@dataclass(frozen=True)
+class TraceRow:
+    """Private thinned trace. ``points`` is lat, lon, wheel meters."""
+
+    route_name: str
+    trace_version: int
+    extract_key: str
+    coverage: float
+    distance_m: float
+    points: tuple[tuple[float, float, float], ...]
+
+
+@dataclass(frozen=True)
+class PlaceRow:
+    """One clustered end point. Coordinates stay in this private cache."""
+
+    place_id: int
+    latitude: float
+    longitude: float
+    point_count: int
+
+
+@dataclass(frozen=True)
+class RouteDef:
+    """A numbered route. ``route_id`` does not change once stored."""
+
+    route_id: int
+    start_place: int
+    end_place: int
+    representative: str
+    typical_miles: float | None
+    first_start_ms: int
+    pair_route_id: int | None
+
+
+@dataclass(frozen=True)
+class Assignment:
+    """One drive's route status. The drive row itself is not this record."""
+
+    route_name: str
+    status: str
+    route_id: int | None
+    start_place: int | None
+    end_place: int | None
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -441,6 +530,10 @@ class Cache:
         self._conn.execute("DELETE FROM drives")
         self._conn.execute("DELETE FROM route_endpoints")
         self._conn.execute("DELETE FROM route_engagement")
+        self._conn.execute("DELETE FROM drive_traces")
+        self._conn.execute("DELETE FROM route_places")
+        self._conn.execute("DELETE FROM route_defs")
+        self._conn.execute("DELETE FROM route_assignments")
         for drive in drives:
             self._conn.execute(_DRIVE_INSERT_SQL, _drive_values(drive, qlog_parsed=1))
         self._conn.commit()
@@ -513,6 +606,202 @@ class Cache:
                 json.dumps([float(value) for value in disengage_m]),
                 _now(),
             ),
+        )
+
+    def routes_clustered(self) -> bool:
+        return self.get_meta("routes_clustered") == "1"
+
+    def set_routes_clustered(self) -> None:
+        self.set_meta("routes_clustered", "1")
+
+    def get_trace(self, route_name: str) -> TraceRow | None:
+        row = self._conn.execute(
+            "SELECT * FROM drive_traces WHERE route_name = ?",
+            (route_name,),
+        ).fetchone()
+        return None if row is None else _row_to_trace(row)
+
+    def trace_map(self) -> dict[str, TraceRow]:
+        out: dict[str, TraceRow] = {}
+        for row in self._conn.execute("SELECT * FROM drive_traces"):
+            item = _row_to_trace(row)
+            if item is not None:
+                out[item.route_name] = item
+        return out
+
+    def save_trace(
+        self,
+        route_name: str,
+        *,
+        trace_version: int,
+        extract_key: str,
+        coverage: float,
+        distance_m: float,
+        points: Iterable[tuple[float, float, float]],
+    ) -> None:
+        """Insert or update one trace. Other drives stay as stored."""
+        payload = [
+            [float(lat), float(lon), float(dist)]
+            for lat, lon, dist in points
+        ]
+        self._conn.execute(
+            """
+            INSERT INTO drive_traces (
+              route_name, trace_version, extract_key, coverage, distance_m,
+              points, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(route_name) DO UPDATE SET
+              trace_version = excluded.trace_version,
+              extract_key = excluded.extract_key,
+              coverage = excluded.coverage,
+              distance_m = excluded.distance_m,
+              points = excluded.points,
+              updated_at = excluded.updated_at
+            """,
+            (
+                route_name,
+                int(trace_version),
+                extract_key,
+                float(coverage),
+                float(distance_m),
+                json.dumps(payload),
+                _now(),
+            ),
+        )
+
+    def place_map(self) -> dict[int, PlaceRow]:
+        out: dict[int, PlaceRow] = {}
+        for row in self._conn.execute("SELECT * FROM route_places"):
+            item = PlaceRow(
+                place_id=int(row["place_id"]),
+                latitude=float(row["latitude"]),
+                longitude=float(row["longitude"]),
+                point_count=int(row["point_count"]),
+            )
+            out[item.place_id] = item
+        return out
+
+    def save_place(
+        self,
+        place_id: int,
+        *,
+        latitude: float,
+        longitude: float,
+        point_count: int,
+    ) -> None:
+        """Insert or update one place. Other places stay as stored."""
+        self._conn.execute(
+            """
+            INSERT INTO route_places (
+              place_id, latitude, longitude, point_count, updated_at
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(place_id) DO UPDATE SET
+              latitude = excluded.latitude,
+              longitude = excluded.longitude,
+              point_count = excluded.point_count,
+              updated_at = excluded.updated_at
+            """,
+            (int(place_id), float(latitude), float(longitude), int(point_count), _now()),
+        )
+
+    def route_def_map(self) -> dict[int, RouteDef]:
+        out: dict[int, RouteDef] = {}
+        for row in self._conn.execute("SELECT * FROM route_defs"):
+            raw_miles = row["typical_miles"]
+            raw_pair = row["pair_route_id"]
+            item = RouteDef(
+                route_id=int(row["route_id"]),
+                start_place=int(row["start_place"]),
+                end_place=int(row["end_place"]),
+                representative=str(row["representative"]),
+                typical_miles=None if raw_miles is None else float(raw_miles),
+                first_start_ms=int(row["first_start_ms"]),
+                pair_route_id=None if raw_pair is None else int(raw_pair),
+            )
+            out[item.route_id] = item
+        return out
+
+    def save_route_def(
+        self,
+        route_id: int,
+        *,
+        start_place: int,
+        end_place: int,
+        representative: str,
+        typical_miles: float | None,
+        first_start_ms: int,
+        pair_route_id: int | None,
+    ) -> None:
+        """Insert or update one numbered route. The route number stays."""
+        self._conn.execute(
+            """
+            INSERT INTO route_defs (
+              route_id, start_place, end_place, representative, typical_miles,
+              first_start_ms, pair_route_id, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(route_id) DO UPDATE SET
+              start_place = excluded.start_place,
+              end_place = excluded.end_place,
+              representative = excluded.representative,
+              typical_miles = excluded.typical_miles,
+              first_start_ms = excluded.first_start_ms,
+              pair_route_id = excluded.pair_route_id,
+              updated_at = excluded.updated_at
+            """,
+            (
+                int(route_id),
+                int(start_place),
+                int(end_place),
+                representative,
+                typical_miles,
+                int(first_start_ms),
+                pair_route_id,
+                _now(),
+            ),
+        )
+
+    def assignment_map(self) -> dict[str, Assignment]:
+        out: dict[str, Assignment] = {}
+        for row in self._conn.execute("SELECT * FROM route_assignments"):
+            raw_route = row["route_id"]
+            raw_start = row["start_place"]
+            raw_end = row["end_place"]
+            item = Assignment(
+                route_name=str(row["route_name"]),
+                status=str(row["status"]),
+                route_id=None if raw_route is None else int(raw_route),
+                start_place=None if raw_start is None else int(raw_start),
+                end_place=None if raw_end is None else int(raw_end),
+                reason=str(row["reason"]),
+            )
+            out[item.route_name] = item
+        return out
+
+    def save_assignment(
+        self,
+        route_name: str,
+        *,
+        status: str,
+        route_id: int | None,
+        start_place: int | None,
+        end_place: int | None,
+        reason: str,
+    ) -> None:
+        """Insert or update one drive's route status. The drive row stays."""
+        self._conn.execute(
+            """
+            INSERT INTO route_assignments (
+              route_name, status, route_id, start_place, end_place, reason, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(route_name) DO UPDATE SET
+              status = excluded.status,
+              route_id = excluded.route_id,
+              start_place = excluded.start_place,
+              end_place = excluded.end_place,
+              reason = excluded.reason,
+              updated_at = excluded.updated_at
+            """,
+            (route_name, status, route_id, start_place, end_place, reason, _now()),
         )
 
     def commit(self) -> None:
@@ -662,6 +951,41 @@ def _row_to_engagement(row: sqlite3.Row) -> EngagementRow | None:
         sample_counts=samples,
         engaged_counts=engaged,
         disengage_m=disengage,
+    )
+
+
+def _loads_points(raw: object) -> tuple[tuple[float, float, float], ...] | None:
+    try:
+        values = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(values, list):
+        return None
+    points: list[tuple[float, float, float]] = []
+    for item in values:
+        if not isinstance(item, list) or len(item) < 3:
+            return None
+        try:
+            lat = float(item[0])
+            lon = float(item[1])
+            dist = float(item[2])
+        except (TypeError, ValueError):
+            return None
+        points.append((lat, lon, dist))
+    return tuple(points)
+
+
+def _row_to_trace(row: sqlite3.Row) -> TraceRow | None:
+    points = _loads_points(row["points"])
+    if points is None:
+        return None
+    return TraceRow(
+        route_name=str(row["route_name"]),
+        trace_version=int(row["trace_version"]),
+        extract_key=str(row["extract_key"]),
+        coverage=float(row["coverage"]),
+        distance_m=float(row["distance_m"]),
+        points=points,
     )
 
 

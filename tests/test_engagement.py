@@ -461,7 +461,7 @@ def test_chart_is_inside_the_collapsed_commute_row() -> None:
     assert 'content="width=device-width, initial-scale=1"' in page
     assert ".route-chart svg" in page and "width: 100%" in page
     assert f"Version {SITE_VERSION}" in page
-    assert SITE_VERSION == "1.5.0"
+    assert SITE_VERSION == "1.5.1"
     script = alpha_slot[alpha_slot.index("route-chart-data") : alpha_slot.index("</script>", alpha_slot.index("route-chart-data"))]
     assert "dongle|" not in script
     assert "0.2" in script
@@ -558,9 +558,9 @@ def test_old_cache_gains_the_profile_table_without_dropping_drives(tmp_path: Pat
     conn.commit()
     conn.close()
     with Cache(path) as cache:
-        assert SCHEMA_VERSION == "5"
+        assert SCHEMA_VERSION == "6"
         assert cache.schema_upgraded_from is None
-        assert cache.get_meta("schema_version") == "5"
+        assert cache.get_meta("schema_version") == "6"
         row = cache.get_drive("dongle|keep")
         assert row is not None
         assert row.engaged_time_s == 9.0
