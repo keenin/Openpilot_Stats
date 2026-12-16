@@ -1,4 +1,4 @@
-"""CLI: demo | backfill | nightly | sync-qlogs | generate | backfill-gps | commute-report | miles-report | recompute-miles | backfill-engagement | deploy."""
+"""CLI: demo | backfill | nightly | sync-qlogs | generate | backfill-gps | commute-report | miles-report | recompute-miles | backfill-engagement | backfill-traces | recluster-routes | route-report | deploy."""
 
 from __future__ import annotations
 
@@ -22,6 +22,10 @@ from op_usage.pipeline import generate_from_cache, run_demo, run_pipeline
 from op_usage.qlog import load_event_module
 from op_usage.places import places_from_path
 from op_usage.qlog_store import run_sync_qlogs
+from op_usage.route_config import load_route_config, load_route_labels
+from op_usage.route_report import render_route_report, write_route_report
+from op_usage.routes import recluster_routes
+from op_usage.traces import backfill_traces
 
 log = logging.getLogger(__name__)
 
@@ -180,6 +184,46 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     sub.add_parser(
+        "backfill-traces",
+        parents=[shared, jobs_flag],
+        help="Store a thinned GPS trace for each drive from qlogs already on disk.",
+        description=(
+            "Read local qlogs and store one thinned GPS trace per drive. "
+            "A drive already at the current extractor key is skipped. "
+            "A drive with no qlog is left without a row. "
+            "Does not download. Does not delete a drive, a trace, or a qlog. "
+            "Safe to stop and run again. Does not print coordinates. "
+            "Nightly does this only for drives it is already parsing."
+        ),
+    )
+    sub.add_parser(
+        "recluster-routes",
+        parents=[shared],
+        help="Rebuild route groups. Keep route numbers. Refresh representatives.",
+        description=(
+            "Group cached drives into routes from stored traces. "
+            "Route numbers stay. A new route gets the next number. "
+            "Representatives are computed again. "
+            "Does not download. Does not delete drives, traces, or qlogs. "
+            "Does not print coordinates. This is the full rebuild."
+        ),
+    )
+    route_report = sub.add_parser(
+        "route-report",
+        parents=[shared],
+        help="Print route counts. Private. Does not change the site.",
+        description=(
+            "Print route counts, one-offs, Unknown, fallback, and the "
+            "commute difference after the 1 mile and 1 minute filter. "
+            "Also prints a coverage histogram, place suggestions, and runtime. "
+            "Does not print coordinates. Does not write the site. "
+            "A copy is written next to the sqlite cache. "
+            "Does not write places.json."
+        ),
+    )
+    route_report.add_argument("--since", default=None, metavar="YYYY-MM-DD", help="First local day, inclusive.")
+    route_report.add_argument("--until", default=None, metavar="YYYY-MM-DD", help="Last local day, inclusive.")
+    sub.add_parser(
         "recompute-miles",
         parents=[shared, jobs_flag],
         help="Store vEgo miles for parsed drives still on an older parser version.",
@@ -282,6 +326,59 @@ def main(argv: list[str] | None = None) -> int:
             f"skipped_missing={eng_stats.skipped_missing} "
             f"failed={eng_stats.failed}"
         )
+        return 0
+    if args.cmd == "backfill-traces":
+        event_mod = None
+        if settings.parse_jobs <= 1:
+            event_mod = load_event_module(settings.openpilot_path, settings.cereal_path)
+        with Cache(settings.cache_path) as cache:
+            trace_stats = backfill_traces(
+                cache,
+                settings.qlog_dir,
+                load_route_config(),
+                event_mod=event_mod,
+                jobs=settings.parse_jobs,
+                openpilot_path=settings.openpilot_path,
+                cereal_path=settings.cereal_path,
+            )
+        print(
+            f"backfill-traces updated={trace_stats.updated} "
+            f"empty={trace_stats.empty} "
+            f"skipped_current={trace_stats.skipped_current} "
+            f"skipped_missing={trace_stats.skipped_missing} "
+            f"failed={trace_stats.failed}"
+        )
+        return 0
+    if args.cmd == "recluster-routes":
+        with Cache(settings.cache_path) as cache:
+            clustered = recluster_routes(cache, load_route_config())
+        print(
+            f"recluster-routes routes={clustered.routes} "
+            f"one_offs={clustered.one_offs} "
+            f"unknown={clustered.unknown} "
+            f"fallback={clustered.fallback} "
+            f"excluded={clustered.excluded}"
+        )
+        return 0
+    if args.cmd == "route-report":
+        since = _parse_day(args.since)
+        until = _parse_day(args.until)
+        if since is not None and until is not None and since > until:
+            raise SystemExit("--since must be on or before --until")
+        with Cache(settings.cache_path) as cache:
+            text = render_route_report(
+                cache,
+                cfg=load_route_config(),
+                places=places_from_path(settings.places_path),
+                route_ids=_route_ids(settings),
+                display_tz=settings.display_tz,
+                since=since,
+                until=until,
+                labels=load_route_labels(),
+            )
+        report_path = settings.cache_path.parent / "route-report.txt"
+        write_route_report(report_path, text)
+        print(text, end="")
         return 0
     if args.cmd in ("miles-report", "recompute-miles"):
         event_mod = None

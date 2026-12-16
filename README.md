@@ -195,3 +195,41 @@ python3 -m op_usage generate
 Nightly does this fill after the qlog parse. `backfill-engagement` does not download qlogs.
 
 Both commands, and the recompute step inside nightly, use the same worker count as qlog parse: `--jobs`, or `OP_USAGE_JOBS`, otherwise one process per CPU up to 32. `--jobs 1` stays on one core. Workers only read qlogs. Progress lines are counts (`done=100/N`) and do not include route names.
+
+# Routes
+
+Drives on the same roads share a route. A trip from place A to place B is one route. The return trip is a different route. The two routes are linked. A loop (the same place at both ends) is grouped by the path and by the direction.
+
+A drive under 1 mile is left out. A drive under 1 minute engaged is left out. Distance is checked first. The drive row stays in the database. `route_exclude_reason` in `routes.py` is that check.
+
+Each drive can store a thinned GPS trace. About one point per 100 m. A fix must pass the same valid-fix rule as the commute ends. Poor horizontal accuracy is dropped. Accuracy 0 or blank is unknown, and the jump check can still drop the point. A jump is a GPS step that `carState.vEgo` cannot explain. Coverage is the share of wheel distance between clean fixes. The trace stays in the private sqlite cache.
+
+Places are clusters of start fixes and end fixes, about 250 m across. Home and work still come from `~/.config/op-usage/places.json`. If that file is missing, `route-report` suggests the two largest places. It prints counts only. It does not write `places.json`.
+
+A route needs two drives. One matching drive is a one-off. The next match makes a route and gives it the next number (Route 1, Route 2, Route 3). Numbers follow the earliest drive. Adding a drive does not change a number that already exists. A drive that is close to two routes goes to fallback. It does not pick one.
+
+A drive with no GPS, or with only one end, can join an existing route when one signal is clear. That signal is one placed end plus the length band, or a distance profile that matches one route template. Otherwise the drive is Unknown. These drives do not create a route and do not move the representative.
+
+The representative is the good-coverage drive closest to the others in the route. A low-coverage drive may join. It does not become the representative. `recluster-routes` is the only command that picks the representative again.
+
+A route between the home place and the work place is named `Commute (to work)` or `Commute (home)`. Several variants are numbered. The page still uses the old commute rules. This report compares the two after the 1 mile and 1 minute filter.
+
+Thresholds live in `~/.config/op-usage/routes.json`. Set `OP_USAGE_ROUTES` to use another path. A missing file uses the built-in numbers. The file has thresholds only. It has no coordinates. Optional names live in `~/.config/op-usage/route_labels.json` (`OP_USAGE_ROUTE_LABELS`). A missing file is fine. The file maps a route number to a label, for example `{"1": "Store"}`.
+
+Do not commit traces, place lists, route labels, or the report. Do not put them on the site.
+
+```
+python3 -m op_usage backfill-traces
+python3 -m op_usage backfill-traces --jobs 4
+python3 -m op_usage recluster-routes
+python3 -m op_usage route-report
+python3 -m op_usage route-report --since 2024-01-01 --until 2024-01-31
+```
+
+`backfill-traces` reads qlogs already on disk. It does not download. It does not delete a drive, a trace, or a qlog. A current trace is skipped. Stop the command and run it again to continue. The second run changes nothing.
+
+`recluster-routes` rebuilds the groups from the stored traces. Route numbers stay. New routes get the next number. This is the full rebuild.
+
+Nightly stores a trace only while it parses that drive. It does not walk old drives. After `recluster-routes`, nightly can attach a new drive to the nearest route. It does not rebuild every route.
+
+`route-report` prints counts to stdout. It also writes `route-report.txt` next to the sqlite file (`~/.cache/op-usage/route-report.txt` when the cache is there). It prints route counts, drives per route, one-offs, Unknown, fallback, commute differences, near misses, a coverage histogram, place suggestions, branch totals, and runtime. It does not print coordinates. It does not change `index.html`.

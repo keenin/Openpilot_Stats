@@ -16,7 +16,7 @@ from pathlib import Path
 from helpers import drive_row
 from op_usage import SITE_VERSION
 from op_usage.aggregate import aggregate_commits, qualifies
-from op_usage.cache import Cache, RouteEndpoints
+from op_usage.cache import SCHEMA_VERSION, Cache, RouteEndpoints
 from op_usage.cli import main
 from op_usage.commute import (
     build_commute_report,
@@ -519,7 +519,7 @@ def test_old_endpoint_row_survives_the_reader_column(tmp_path: Path) -> None:
         "INSERT INTO route_endpoints VALUES ('dongle|keep', 1, 1.25, 2.25, 3.25, 4.25, 't')"
     )
     conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-    conn.execute("INSERT INTO meta VALUES ('schema_version', '5')")
+    conn.execute("INSERT INTO meta VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
     conn.commit()
     conn.close()
     with Cache(path) as cache:

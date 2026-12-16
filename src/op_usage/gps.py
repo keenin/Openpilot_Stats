@@ -218,13 +218,41 @@ def fixes_in_segment(blob: bytes, event_mod) -> tuple[Fix | None, Fix | None]:
     return first, last
 
 
-def fix_from_event(event) -> Fix | None:
+@dataclass(frozen=True)
+class GpsSample:
+    """One valid fix plus horizontal accuracy.
+
+    ``accuracy_m`` is None when the log omits it, or the value is 0.
+    Zero and blank mean unknown. The caller keeps the fix and uses the
+    jump check. A positive value is meters.
+    """
+
+    log_mono_ns: int
+    lat: float
+    lon: float
+    accuracy_m: float | None
+
+
+def sample_from_event(event) -> GpsSample | None:
+    """Valid ``gpsLocationExternal``, or None. Same fix rule as ``fix_from_event``."""
     try:
         if event.which() != "gpsLocationExternal":
             return None
-        return _fix_from_gps(event.gpsLocationExternal)
+        mono = int(event.logMonoTime)
+        gps = event.gpsLocationExternal
     except Exception:
         return None
+    fix = _fix_from_gps(gps)
+    if fix is None:
+        return None
+    return GpsSample(mono, fix.lat, fix.lon, _accuracy_m(gps))
+
+
+def fix_from_event(event) -> Fix | None:
+    sample = sample_from_event(event)
+    if sample is None:
+        return None
+    return Fix(sample.lat, sample.lon)
 
 
 def _fix_from_gps(gps) -> Fix | None:
@@ -250,6 +278,27 @@ def _fix_from_gps(gps) -> Fix | None:
     if not has_fix and (flags & 1) == 0:
         return None
     return Fix(lat, lon)
+
+
+def _accuracy_m(gps) -> float | None:
+    """Positive horizontal accuracy in meters, or None when it is unknown.
+
+    The stub schema calls the field ``horizontalAccuracy``. Cereal calls
+    it ``accuracy``. Zero, blank, and non-finite values are unknown.
+    """
+    for name in ("horizontalAccuracy", "accuracy"):
+        try:
+            raw = getattr(gps, name)
+        except Exception:
+            continue
+        try:
+            number = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(number) or number <= 0.0:
+            return None
+        return number
+    return None
 
 
 def encode_gps_segment(points: list[tuple[float, float, int, bool]], event_mod=None) -> bytes:
