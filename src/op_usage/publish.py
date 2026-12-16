@@ -22,6 +22,7 @@ from op_usage.aggregate import WeightsLookup, aggregate_commits
 from op_usage.cache import Assignment, DriveRow, EngagementRow, PlaceRow, RouteDef
 from op_usage.places import Places
 from op_usage.route_config import RouteConfig
+from op_usage.engagement import chart_bin_counts
 from op_usage.routes import display_names, home_work_place_ids, route_commit_sums, route_exclude_reason
 from op_usage.site import _commit_rows, _main_table, format_drive_date, format_miles, format_pct, render_drives, render_site
 
@@ -50,6 +51,8 @@ _ROUTE_NOTE = (
     "Distance starts when the car first moves. "
     "Each step is 200 m. "
     "The axis follows the route length. "
+    "An older profile stops near 10 km. "
+    "A current profile follows the whole drive. "
     "A mark below the line is one disengagement. "
     "n is the number of drives with samples. "
     "Each branch and each commit is its own line."
@@ -79,7 +82,16 @@ _FILTER_SCRIPT = r"""
         }
         return names;
       }
+      function branchSummary() {
+        var chosen = selectedBranches().length;
+        var total = boxes.length;
+        var node = document.getElementById("branch-summary");
+        if (!node) return;
+        var noun = chosen === 1 ? "branch" : "branches";
+        node.textContent = chosen + " of " + total + " " + noun + " selected";
+      }
       function draw() {
+        branchSummary();
         paintFilter(stats, pick.value, selectedBranches());
       }
       pick.addEventListener("change", draw);
@@ -165,7 +177,8 @@ _FILTER_SCRIPT = r"""
       table.className = "main routes";
       var head = document.createElement("thead");
       var hr = document.createElement("tr");
-      ["Branch", "Commit", "Drives", "Miles", "Engage %", "Disengagements per 10 mi"].forEach(function (name) {
+      var labels = ["Branch", "Commit", "Drives", "Miles", "Engage %", "Diseng./10 mi"];
+      labels.forEach(function (name) {
         var th = document.createElement("th");
         th.scope = "col";
         th.textContent = name;
@@ -176,8 +189,10 @@ _FILTER_SCRIPT = r"""
       var body = document.createElement("tbody");
       rows.forEach(function (row) {
         var tr = document.createElement("tr");
-        [row.branch, (row.commit || "").slice(0, 7), String(row.drives), row.miles.toFixed(1), ratePct(row).toFixed(1) + "%", per10(row)].forEach(function (text) {
+        var cells = [row.branch, (row.commit || "").slice(0, 7), String(row.drives), row.miles.toFixed(1), ratePct(row).toFixed(1) + "%", per10(row)];
+        cells.forEach(function (text, index) {
           var td = document.createElement("td");
+          td.setAttribute("data-label", labels[index]);
           td.textContent = text;
           tr.appendChild(td);
         });
@@ -367,6 +382,11 @@ def build_site_files(
                 "pair": route.pair_route_id,
             }
         )
+    active_ids = {item["id"] for item in routes_meta if item["drives"] > 0}
+    for item in routes_meta:
+        if item["pair"] not in active_ids:
+            item["pair"] = None
+    routes_meta = [item for item in routes_meta if item["id"] in active_ids]
     routes_meta.sort(key=lambda item: (-item["drives"], item["id"]))
     stat_rows = [
         {
@@ -391,7 +411,7 @@ def build_site_files(
         "unknown": unknown,
     }
     files: dict[str, str] = {}
-    lead = _route_list_html(routes_meta, by_route, one_offs, unknown)
+    lead = _route_list_html(routes_meta, by_route, one_offs, unknown, settings)
     files["index.html"] = render_drives(
         drives,
         generated_at=generated_at,
@@ -414,6 +434,8 @@ def build_site_files(
     )
     files["stats.json"] = _dump(stats)
     for route in route_defs:
+        if route.route_id not in active_ids:
+            continue
         series, n_bins = _series_for_route(shown, assignments, profiles, route.route_id)
         cap = axis_cap_km(n_bins, route.typical_miles)
         payload = {"id": route.route_id, "binKm": _BIN_KM, "capKm": cap, "series": series}
@@ -431,6 +453,7 @@ def build_site_files(
             weights_lookup=weights_lookup,
             min_miles=settings.min_miles,
             min_engaged_s=settings.min_engaged_s,
+            live_ids=active_ids,
         )
     return files
 
@@ -519,14 +542,16 @@ def _unknown_count(drives, assignments, cfg: RouteConfig) -> int:
     return count
 
 
-def _route_list_html(routes_meta, by_route, one_offs, unknown: int) -> str:
+def _route_list_html(routes_meta, by_route, one_offs, unknown: int, cfg: RouteConfig) -> str:
     parts = [
         '    <p class="route-title">Routes</p>',
         f'    <p class="route-note">{html.escape(_LIST_NOTE)}</p>',
         '    <p class="totals"><a class="hash" href="filter.html">Compare routes</a></p>',
     ]
     if routes_meta:
-        body = "\n".join(_route_list_row(item, by_route.get(item["id"], [])) for item in routes_meta)
+        body = "\n".join(
+            _route_list_row(item, by_route.get(item["id"], []), cfg) for item in routes_meta
+        )
         parts.append(
             "    <div class=\"scroll\">\n"
             "    <table class=\"main routes\">\n"
@@ -535,7 +560,7 @@ def _route_list_html(routes_meta, by_route, one_offs, unknown: int) -> str:
             "<th scope=\"col\">Drives</th>"
             "<th scope=\"col\">Typical length</th>"
             "<th scope=\"col\">Engage %</th>"
-            "<th scope=\"col\">Disengagements per 10 mi</th>"
+            "<th scope=\"col\">Diseng./10 mi</th>"
             "<th scope=\"col\">Best branch</th>"
             "</tr></thead>\n"
             f"      <tbody>\n{body}\n      </tbody>\n"
@@ -564,7 +589,7 @@ def _route_list_html(routes_meta, by_route, one_offs, unknown: int) -> str:
     return "\n".join(parts) + "\n"
 
 
-def _route_list_row(item: dict, rows: list) -> str:
+def _route_list_row(item: dict, rows: list, cfg: RouteConfig) -> str:
     drives = int(item["drives"])
     miles = sum(row.miles for row in rows)
     engaged = sum(row.engaged_s for row in rows)
@@ -575,12 +600,12 @@ def _route_list_row(item: dict, rows: list) -> str:
     href = f"routes/route-{item['id']}.html"
     return (
         "        <tr>"
-        f'<td><a class="hash" href="{href}">{name}</a></td>'
-        f"<td class=\"num\">{drives}</td>"
-        f"<td class=\"num\">{html.escape(typical)}</td>"
-        f"<td class=\"num\">{html.escape(_pct(engaged, total))}</td>"
-        f"<td class=\"num\">{html.escape(_per_10(dis, miles))}</td>"
-        f"<td>{html.escape(_best_branch(rows))}</td>"
+        f'<td data-label="Route"><a class="hash" href="{href}">{name}</a></td>'
+        f'<td class="num" data-label="Drives">{drives}</td>'
+        f'<td class="num" data-label="Length">{html.escape(typical)}</td>'
+        f'<td class="num" data-label="Engage %">{html.escape(_pct(engaged, total))}</td>'
+        f'<td class="num" data-label="Diseng./10 mi">{html.escape(_per_10(dis, miles))}</td>'
+        f'<td data-label="Best branch">{html.escape(_best_branch(rows, cfg))}</td>'
         "</tr>"
     )
 
@@ -597,7 +622,8 @@ def _per_10(disengagements: int, miles: float) -> str:
     return f"{disengagements / miles * 10:.2f}"
 
 
-def _best_branch(rows: list) -> str:
+def _best_branch(rows: list, cfg: RouteConfig | None = None) -> str:
+    minimum = 3 if cfg is None else int(cfg.best_min_drives)
     buckets: dict[str, list[float]] = {}
     for row in rows:
         name = row.git_branch or "unknown"
@@ -605,6 +631,7 @@ def _best_branch(rows: list) -> str:
         bucket[0] += row.drives
         bucket[1] += row.engaged_s
         bucket[2] += row.total_s
+    buckets = {name: values for name, values in buckets.items() if values[0] >= minimum}
     if not buckets:
         return "—"
 
@@ -648,10 +675,13 @@ def _filter_page(stats: dict, *, generated_at: datetime, display_tz: str) -> str
         '      <label>Route\n'
         f'        <select id="route-pick" name="route">{"".join(options)}</select>\n'
         "      </label>\n"
-        '      <fieldset class="branches">\n'
-        "        <legend>Branches</legend>\n"
-        f'        {"".join(checks)}\n'
-        "      </fieldset>\n"
+        '      <details class="branch-picker">\n'
+        f'        <summary><span id="branch-summary">{len(branches)} of {len(branches)} branches selected</span></summary>\n'
+        '        <fieldset class="branches">\n'
+        "          <legend>Branches</legend>\n"
+        f'          {"".join(checks)}\n'
+        "        </fieldset>\n"
+        "      </details>\n"
         "    </form>\n"
         '    <div id="filter-out"></div>\n'
     )
@@ -679,21 +709,19 @@ def _series_for_route(drives, assignments, profiles, route_id: int):
     series = []
     max_bins = 0
     for branch, commit in sorted(groups):
-        samples: list[int] = []
-        engaged: list[int] = []
         ticks: list[float] = []
-        n = 0
+        used = []
         for drive in groups[(branch, commit)]:
             profile = profiles.get(drive.route_name)
-            if profile is None or not profile.sample_counts:
+            if profile is None or not profile.sample_counts or sum(profile.sample_counts) <= 0:
                 continue
-            n += 1
-            _add_counts(samples, profile.sample_counts)
-            _add_counts(engaged, profile.engaged_counts)
+            used.append(profile)
             ticks.extend(round(meters / 1000.0, 3) for meters in profile.disengage_m)
-            max_bins = max(max_bins, len(profile.sample_counts))
-        if n == 0:
+        if not used:
             continue
+        samples, engaged = chart_bin_counts(used)
+        n = len(used)
+        max_bins = max(max_bins, len(samples))
         series.append(
             {
                 "branch": branch,
@@ -705,13 +733,6 @@ def _series_for_route(drives, assignments, profiles, route_id: int):
             }
         )
     return series, max_bins
-
-
-def _add_counts(into: list[int], values) -> None:
-    for index, value in enumerate(values):
-        if len(into) <= index:
-            into.extend([0] * (index + 1 - len(into)))
-        into[index] += int(value)
 
 
 def _route_page(
@@ -728,6 +749,7 @@ def _route_page(
     weights_lookup: WeightsLookup | None,
     min_miles: float,
     min_engaged_s: float,
+    live_ids: set[int] | None = None,
 ) -> str:
     name = names.get(route.route_id, f"Route {route.route_id}")
     members = _route_members(drives, assignments, route.route_id)
@@ -741,7 +763,10 @@ def _route_page(
     tz = ZoneInfo(display_tz)
     chart = _chart_html(name, series, cap)
     pair = ""
-    if route.pair_route_id is not None and route.pair_route_id in names:
+    pair_ok = route.pair_route_id is not None and route.pair_route_id in names
+    if live_ids is not None:
+        pair_ok = pair_ok and route.pair_route_id in live_ids
+    if pair_ok and route.pair_route_id is not None:
         pair = (
             '    <p class="route-note">Return route: '
             f'<a class="hash" href="route-{route.pair_route_id}.html">'

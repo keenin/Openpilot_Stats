@@ -186,16 +186,18 @@ A panel is shown when that route type has at least 2 included drives. Included m
 
 To work is every drive toward work. That is the trip near 1 PM and the trip back to work after dinner. They share one route. Home at dinner is a drive toward home that starts before 20:00 local (`DISPLAY_TZ`). Home at night starts at 20:00 or later. A panel with no qlog samples is left out.
 
-The line is the share of qlog speed samples that were engaged, in each 200 m step from the first movement. Speed is `carState.vEgo`, the same integral as `qlog_miles`. The last step starts at 9.8 km and holds the rest of the drive. A mark under the line is one disengagement while the car is moving. `n` is the number of drives in that panel that had qlog samples. A drive with no qlog does not add to the line.
+The line is the share of qlog speed samples that were engaged, in each 200 m step from the first movement. Speed is `carState.vEgo`, the same integral as `qlog_miles`. Profile version 2 keeps a bin for every step of the drive. A safety cap at 250 km holds anything longer in the last bin. The commute chart on a branch row still draws the first 10 km. A route page draws the whole stored length. Version 1 profiles stop near 10 km until you rebuild them. A mark under the line is one disengagement while the car is moving. `n` is the number of drives in that panel that had qlog samples. A drive with no qlog does not add to the line.
 
-Profiles are cached in sqlite table `route_engagement` (`profile_version`, 200 m bins, sample counts, engaged counts, disengagement distances). Old drives are filled from qlogs already on disk. A route at the current profile version is skipped. A route with no qlog is left without a row. Nothing is deleted. You can stop the command and run it again.
+Profiles are cached in sqlite table `route_engagement` (`profile_version`, 200 m bins, sample counts, engaged counts, disengagement distances). `backfill-engagement` rebuilds every row whose version is older. It reads qlogs already on disk. It does not download. It does not delete a drive, a profile row, or a qlog. A row at the current version is skipped. A route with no qlog is left without a row. You can stop the command and run it again.
+
+Run this once after upgrading to profile version 2, then generate:
 
 ```
 python3 -m op_usage backfill-engagement
 python3 -m op_usage generate
 ```
 
-Nightly does this fill after the qlog parse. `backfill-engagement` does not download qlogs.
+A full history of about 2,800 drives took about 9 minutes on the server. Nightly writes version 2 for a drive it parses, and fills a drive that has no profile yet. It does not rebuild the older rows.
 
 Both commands, and the recompute step inside nightly, use the same worker count as qlog parse: `--jobs`, or `OP_USAGE_JOBS`, otherwise one process per CPU up to 32. `--jobs 1` stays on one core. Workers only read qlogs. Progress lines are counts (`done=100/N`) and do not include route names.
 
@@ -219,7 +221,9 @@ A route between the home place and the work place is named `Commute (to work)` o
 
 Thresholds live in `~/.config/op-usage/routes.json`. Set `OP_USAGE_ROUTES` to use another path. A missing file uses the built-in numbers. The file has thresholds only. It has no coordinates. `commute_zone_m` defaults to 2000. An endpoint within that distance of the configured home place counts as home before the 250 m cluster step. The same rule applies to work. The nearer place wins. A point farther out still uses the 250 m radius.
 
-A drive that matches a commute path but fails the length check does not join that commute route. A second drive with the same path and a similar length forms a numbered commute variant, `Commute (to work) 2` or `Commute (home) 2`.
+When a drive matches more than one route, a length pass beats a length miss. If several still match, the lowest mean deviation wins when it is at least 25% lower, or at least 50 m lower (`dev_margin_frac`, `dev_margin_m` in `routes.json`). A real tie stays fallback. `route-report` lists each fallback drive's candidate names, mean deviation, coverage, and length pass or fail, and it counts drives the margin resolved (`tiebreak=`).
+
+A second route on the same roads does not stay a separate variant. If its representative matches an existing route in the same place pair, the drives join that route. A different path can still be its own commute variant.
 
 Optional names live in `~/.config/op-usage/route_labels.json` (`OP_USAGE_ROUTE_LABELS`). A missing file is fine. The file maps a route number to a label, for example `{"1": "Store"}`. The label replaces the generated name on the public page. Keep labels generic. Do not put a street or a town in the file.
 
@@ -243,7 +247,7 @@ Nightly stores a trace only while it parses that drive. It does not walk old dri
 
 # Public routes
 
-The main page lists numbered routes by drive count. A row has the name, the drive count, the typical length, engage %, disengagements per 10 mi, and the best branch with its drive count. Commute routes are `Commute (to work)` and `Commute (home)`. A second path in the same direction gets a number. A label file replaces the name. One-off drives sit in a collapsed list with the date and the length. Unknown drives are a count. A one-off has no page.
+The main page lists numbered routes that still have drives, sorted by drive count. A route whose drives have all moved keeps its number and is left off the site. The number is not reused. A row has the name, the drive count, the typical length, engage %, disengagements per 10 mi, and the best branch. Best branch needs at least 3 drives on that route (`best_min_drives`). Otherwise the cell is an em dash. On a narrow screen each route is a stacked card so every value stays on the page. Commute routes are `Commute (to work)` and `Commute (home)`. A second path in the same direction gets a number. A label file replaces the name. One-off drives sit in a collapsed list with the date and the length. Unknown drives are a count. A one-off has no page. The branch list on the compare page is collapsed. The summary says how many branches are selected.
 
 Each numbered route has `routes/route-<id>.html`. The page has the engagement chart for each branch and commit, and a branch and commit table in the same style as the main tables. Branches are not merged. A long route's distance axis runs past 10 km.
 

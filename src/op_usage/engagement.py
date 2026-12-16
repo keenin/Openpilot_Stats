@@ -7,13 +7,19 @@ distance, speed, and engagement only. No coordinates.
 
 Speed is ``carState.vEgo``, integrated the same way as ``qlog_miles``
 (speed at the start of the interval, gaps larger than 5 s skipped).
-Distance 0 is the first sample with speed above 0. The last bin starts
-at 9.8 km and holds every later sample.
+Distance 0 is the first sample with speed above 0.
+
+Profile version 2 stores one 200 m bin for each step of the drive.
+A safety cap keeps a bad distance from growing without limit. The last
+bin of that cap holds the rest. Version 1 stored 50 bins and lumped
+everything past 9.8 km into the last one. The commute chart still draws
+the first 10 km. Route charts draw the whole stored length.
 
 ``PROFILE_VERSION`` is independent of the engaged-time parser version.
-A newer profile version is filled from qlogs already on disk. Rows at
-the current version are left as stored. Nothing in this module deletes
-a sqlite row or a qlog.
+``backfill-engagement`` rebuilds a row whose version is older, from
+qlogs already on disk. Nightly writes the current version for a drive
+it parses, and fills a drive that has no row yet. It does not rebuild
+every older row. Nothing in this module deletes a sqlite row or a qlog.
 """
 
 from __future__ import annotations
@@ -49,11 +55,15 @@ from op_usage.qlog_store import load_route_qlogs
 
 log = logging.getLogger(__name__)
 
-# 200 m steps. 50 bins cover 0–10 km. Index 49 starts at 9.8 km.
+# 200 m steps. The commute chart still shows the first 10 km.
 BIN_M = 200.0
 CAP_M = 10_000.0
 N_BINS = int(CAP_M // BIN_M)
-PROFILE_VERSION = 1
+# 250 km. The last bin holds anything past this so a bad distance
+# cannot store thousands of empty steps.
+MAX_BINS = 1_250
+PROFILE_VERSION = 2
+LEGACY_VERSION = 1
 
 # A panel is drawn only when that route type has this many included drives.
 MIN_PER_PANEL = 2
@@ -125,13 +135,18 @@ class _EngagementOutcome:
 
 
 def bin_index(distance_m: float) -> int:
-    """Bin for a distance in meters. The last bin holds everything past 9.8 km."""
+    """Bin for a distance in meters. The last bin holds the safety cap."""
     if distance_m <= 0 or not math.isfinite(distance_m):
         return 0
     index = int(distance_m // BIN_M)
-    if index >= N_BINS:
-        return N_BINS - 1
+    if index >= MAX_BINS:
+        return MAX_BINS - 1
     return index
+
+
+def is_legacy_lump(row: EngagementRow) -> bool:
+    """Version 1 stored 50 bins and put every sample past 9.8 km in the last."""
+    return row.profile_version <= LEGACY_VERSION and len(row.sample_counts) == N_BINS
 
 
 def profile_from_streams(
@@ -144,19 +159,56 @@ def profile_from_streams(
     controlsState). ``motion`` is ``carState.vEgo``. Samples before the
     first positive speed are ignored. A stopped sample after that still
     counts in its bin. A disengagement counts only while speed is positive
-    and the 5 s gap rule still holds.
+    and the 5 s gap rule still holds. Bins cover the drive. The array
+    stops at the last sample, unless the distance hits the safety cap.
     """
     track = _motion_track(motion)
-    samples = [0] * N_BINS
-    engaged_n = [0] * N_BINS
     flags = _flags_at(enabled, [point[0] for point in track])
+    placed: list[tuple[int, bool]] = []
+    last = 0
     for (_t_ns, _speed, distance), flag in zip(track, flags):
         index = bin_index(distance)
+        placed.append((index, flag))
+        if index > last:
+            last = index
+    width = 0 if not placed else last + 1
+    samples = [0] * width
+    engaged_n = [0] * width
+    for index, flag in placed:
         samples[index] += 1
         if flag:
             engaged_n[index] += 1
     disengages = _disengage_distances(enabled, track)
     return DriveProfile(tuple(samples), tuple(engaged_n), tuple(disengages))
+
+
+def chart_bin_counts(rows: Sequence[EngagementRow]) -> tuple[list[int], list[int]]:
+    """Sum bins for a chart. A version-1 lump is not mixed into a longer line.
+
+    When every profile is the old 50-bin shape, the last bin stays.
+    When a longer profile is present, that lump is left out so it does
+    not spike the 9.8 km step.
+    """
+    usable = [row for row in rows if row.sample_counts and sum(row.sample_counts) > 0]
+    longer = any(not is_legacy_lump(row) and len(row.sample_counts) > N_BINS for row in usable)
+    samples: list[int] = []
+    engaged: list[int] = []
+    for row in usable:
+        counts = row.sample_counts
+        flags = row.engaged_counts
+        if longer and is_legacy_lump(row):
+            counts = counts[: N_BINS - 1]
+            flags = flags[: N_BINS - 1]
+        _add_bin_counts(samples, counts)
+        _add_bin_counts(engaged, flags)
+    return samples, engaged
+
+
+def _add_bin_counts(into: list[int], values: Sequence[int]) -> None:
+    for index, value in enumerate(values):
+        if len(into) <= index:
+            into.extend([0] * (index + 1 - len(into)))
+        into[index] += int(value)
 
 
 def build_branch_chart(
@@ -238,21 +290,29 @@ def fill_engagement_profiles(
     jobs: int = 1,
     openpilot_path: Path | None = None,
     cereal_path: Path | None = None,
+    only_missing: bool = False,
 ) -> EngagementFillStats:
     """Fill ``route_engagement`` from qlogs already on disk.
 
     Skips a route that already has this profile version and bin size.
-    A missing qlog is left with no row, so a later sync can still be
-    read. Writes update one route in place. Does not download, and does
-    not delete the cache, a drive row, or a qlog. Safe to stop and run
-    again. Sqlite writes stay in this process.
+    ``only_missing`` also skips an older version. Nightly uses that so
+    it does not re-read every qlog. ``backfill-engagement`` leaves it
+    false and rebuilds every older row. A missing qlog is left with no
+    row, so a later sync can still be read. Writes update one route in
+    place. Does not download, and does not delete the cache, a drive
+    row, or a qlog. Safe to stop and run again. Sqlite writes stay in
+    this process.
     """
     if event_mod is None and jobs <= 1:
         event_mod = load_event_module(openpilot_path, cereal_path, quiet=True)
     stats = EngagementFillStats()
     pending: list[DriveRow] = []
     for row in list(cache.iter_drives()):
-        if _stored_current(cache.get_engagement(row.route_name)):
+        stored = cache.get_engagement(row.route_name)
+        if only_missing and stored is not None:
+            stats.skipped_current += 1
+            continue
+        if _stored_current(stored):
             stats.skipped_current += 1
             continue
         pending.append(row)
@@ -319,8 +379,7 @@ def _stored_current(row: EngagementRow | None) -> bool:
     return (
         row.profile_version >= PROFILE_VERSION
         and row.bin_m == int(BIN_M)
-        and len(row.sample_counts) == N_BINS
-        and len(row.engaged_counts) == N_BINS
+        and len(row.sample_counts) == len(row.engaged_counts)
     )
 
 
@@ -335,12 +394,15 @@ def _panel(
     n = 0
     for drive in drives:
         row = profiles.get(drive.route_name)
-        if row is None or len(row.sample_counts) != N_BINS:
+        if row is None or not row.sample_counts:
             continue
         if sum(row.sample_counts) <= 0:
             continue
         n += 1
-        for index in range(N_BINS):
+        # The commute chart stays on the first 10 km. A longer profile
+        # contributes its first bins. A version-1 lump stays in bin 49.
+        limit = min(len(row.sample_counts), N_BINS)
+        for index in range(limit):
             samples[index] += int(row.sample_counts[index])
             if index < len(row.engaged_counts):
                 engaged[index] += int(row.engaged_counts[index])

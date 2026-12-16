@@ -390,8 +390,8 @@ def test_commute_and_noncommute_intervals_use_that_column() -> None:
 
 
 def test_visible_version_is_1_5_1() -> None:
-    assert SITE_VERSION == "1.6.0"
+    assert SITE_VERSION == "1.6.1"
     parts = SITE_VERSION.split(".")
     assert len(parts) == 3
     page = render_site([], generated_at=WHEN, display_tz=TZ)
-    assert '<p class="updated">Version 1.6.0</p>' in page
+    assert '<p class="updated">Version 1.6.1</p>' in page

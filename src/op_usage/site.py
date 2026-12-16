@@ -583,6 +583,7 @@ _PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <meta name="color-scheme" content="dark">
   <meta name="text-scale" content="scale">
   <title>{title}</title>
@@ -872,6 +873,14 @@ _PAGE = """<!DOCTYPE html>
       gap: 0.5rem;
       min-block-size: 2.75rem;
     }}
+    details.branch-picker {{
+      margin: 0;
+    }}
+    details.branch-picker summary {{
+      cursor: pointer;
+      font-weight: 650;
+      min-block-size: 2.75rem;
+    }}
     @media (max-width: 72em) {{
       table.main.routes {{ display: table; width: 100%; }}
       table.main.routes thead {{ display: table-header-group; }}
@@ -882,6 +891,29 @@ _PAGE = """<!DOCTYPE html>
         display: table-cell;
         width: auto;
         border-bottom: 1px solid var(--line);
+      }}
+    }}
+    @media (max-width: 42rem) {{
+      table.main.routes thead {{ display: none; }}
+      table.main.routes,
+      table.main.routes tbody,
+      table.main.routes tr {{ display: block; width: 100%; }}
+      table.main.routes tr {{
+        padding-block: 0.35rem;
+        border-bottom: 1px solid var(--line);
+      }}
+      table.main.routes td {{
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        width: auto;
+        border-bottom: none;
+        padding-block: 0.2rem;
+      }}
+      table.main.routes td::before {{
+        content: attr(data-label);
+        color: var(--muted);
+        font-weight: 650;
       }}
     }}
     @media (forced-colors: active) {{

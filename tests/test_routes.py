@@ -20,7 +20,14 @@ from op_usage.qlog import load_event_module
 from op_usage.route_config import RouteConfig, load_route_config
 from op_usage.route_report import render_route_report
 from op_usage.privacy import scan_text, scan_tree
-from op_usage.publish import axis_cap_km, build_site_files, combine_rows, published, write_site_files
+from op_usage.publish import (
+    _best_branch,
+    axis_cap_km,
+    build_site_files,
+    combine_rows,
+    published,
+    write_site_files,
+)
 from op_usage.routes import (
     assign_new_drives,
     display_names,
@@ -503,7 +510,7 @@ def test_generated_page_changes_only_the_version() -> None:
         generated_at=datetime(2026, 9, 11, 10, 0, tzinfo=TZ),
         display_tz="America/Los_Angeles",
     )
-    assert SITE_VERSION == "1.6.0"
+    assert SITE_VERSION == "1.6.1"
     assert page.count(SITE_VERSION) == 1
     assert "drive_traces" not in page
     assert "recluster-routes" not in page
@@ -512,7 +519,7 @@ def test_generated_page_changes_only_the_version() -> None:
     assert "drive_traces" not in source
     assert "route_assignments" not in source
     masked = page.replace(SITE_VERSION, "1.5.0")
-    assert "1.6.0" not in masked
+    assert "1.6.1" not in masked
     assert "Version 1.5.0" in masked
 
 
@@ -629,7 +636,7 @@ def test_commute_zone_keeps_offset_starts_on_the_commute(tmp_path: Path) -> None
         assert "0.08" not in text
 
 
-def test_length_miss_forms_a_commute_variant(tmp_path: Path) -> None:
+def test_same_path_length_miss_merges_into_the_route(tmp_path: Path) -> None:
     places = _zone_places()
     with Cache(tmp_path / "c.sqlite") as cache:
         _seed(cache, _name(1), _ms(9, day=1), qlog_miles=5.5, length=5.5)
@@ -641,19 +648,11 @@ def test_length_miss_forms_a_commute_variant(tmp_path: Path) -> None:
         _seed(cache, _name(4), _ms(9, day=4), qlog_miles=12.0, length=12.0)
         _put(cache, _name(4), _road(0.0))
         recluster_routes(cache, RouteConfig(), places)
-        short = _ids(cache)[_name(1)][1]
-        long = _ids(cache)[_name(3)][1]
-        assert short is not None and long is not None
-        assert short != long
-        assert _ids(cache)[_name(4)][1] == long
-        names = display_names(
-            list(cache.route_def_map().values()),
-            *_home_work(cache, places),
-            {},
-        )
-        assert names[short].startswith("Commute (to work)")
-        assert names[long].startswith("Commute (to work)")
-        assert names[short] != names[long]
+        route_id = _ids(cache)[_name(1)][1]
+        assert route_id is not None
+        assert _ids(cache)[_name(3)][1] == route_id
+        assert _ids(cache)[_name(4)][1] == route_id
+        assert len(cache.route_def_map()) == 1
 
 
 def test_return_links_are_mutual_and_pick_the_busiest(tmp_path: Path) -> None:
@@ -808,6 +807,138 @@ def test_privacy_scan_flags_a_route_id_and_a_clock_time() -> None:
     assert "drive-time" in scan_text("2026-01-15 09:04 start")
     assert scan_text("Updated 2026-09-11 03:00 PDT\n2026-01-15\n") == []
     assert scan_text("Commute (to work)") == []
+
+
+def _bulge(mid_lat: float, end_lat: float = 0.03):
+    return [(0.0, 0.0), (end_lat / 2, mid_lat), (end_lat, 0.0)]
+
+
+def test_closer_path_wins_and_a_tie_stays_fallback(tmp_path: Path) -> None:
+    places = _zone_places()
+    miles = 8.0
+    north = _bulge(_north(250))
+    south = _bulge(-_north(250))
+    with Cache(tmp_path / "c.sqlite") as cache:
+        _seed(cache, _name(1), _ms(9, day=1), qlog_miles=miles, length=miles)
+        _put(cache, _name(1), north)
+        _seed(cache, _name(2), _ms(9, day=2), qlog_miles=miles, length=miles)
+        _put(cache, _name(2), north)
+        _seed(cache, _name(3), _ms(10, day=3), qlog_miles=miles, length=miles)
+        _put(cache, _name(3), south)
+        _seed(cache, _name(4), _ms(10, day=4), qlog_miles=miles, length=miles)
+        _put(cache, _name(4), south)
+        _seed(cache, _name(5), _ms(11, day=5), qlog_miles=miles, length=miles)
+        _put(cache, _name(5), _bulge(_north(40)))
+        _seed(cache, _name(6), _ms(11, day=6), qlog_miles=miles, length=miles)
+        _put(cache, _name(6), _bulge(0.0))
+        recluster_routes(cache, RouteConfig(), places)
+        north_id = _ids(cache)[_name(1)][1]
+        south_id = _ids(cache)[_name(3)][1]
+        assert north_id is not None and south_id is not None
+        assert north_id != south_id
+        assert _ids(cache)[_name(5)] == ("member", north_id)
+        assert cache.assignment_map()[_name(5)].reason == "tiebreak"
+        assert _ids(cache)[_name(6)][0] == "fallback"
+        text = render_route_report(
+            cache,
+            cfg=RouteConfig(),
+            places=places,
+            route_ids=set(),
+            display_tz="America/Los_Angeles",
+        )
+        assert "tiebreak=1" in text
+        assert "fallback_detail " in text
+        assert "dev_m=" in text
+        assert "length=pass" in text
+        assert "cover=" in text
+
+
+def test_length_check_breaks_a_path_tie(tmp_path: Path) -> None:
+    short = 5.5
+    long = 12.0
+    with Cache(tmp_path / "c.sqlite") as cache:
+        _seed(cache, _name(1), _ms(9, day=1), qlog_miles=short, length=short)
+        _put(cache, _name(1), _bulge(_north(250)))
+        _seed(cache, _name(2), _ms(9, day=2), qlog_miles=short, length=short)
+        _put(cache, _name(2), _bulge(_north(250)))
+        _seed(cache, _name(3), _ms(10, day=3), qlog_miles=long, length=long)
+        _put(cache, _name(3), _bulge(-_north(250)))
+        _seed(cache, _name(4), _ms(10, day=4), qlog_miles=long, length=long)
+        _put(cache, _name(4), _bulge(-_north(250)))
+        _seed(cache, _name(5), _ms(11, day=5), qlog_miles=short, length=short)
+        _put(cache, _name(5), _bulge(_north(40)))
+        recluster_routes(cache, RouteConfig())
+        short_id = _ids(cache)[_name(1)][1]
+        assert short_id is not None
+        assert _ids(cache)[_name(5)][1] == short_id
+        assert cache.assignment_map()[_name(5)].reason == "length"
+
+
+def test_empty_route_stays_numbered_and_leaves_the_site(tmp_path: Path) -> None:
+    with Cache(tmp_path / "c.sqlite") as cache:
+        _ab_pair(cache, 1, 2)
+        _seed(cache, _name(3), _ms(18, day=3))
+        _put(cache, _name(3), _line(WORK, HOME))
+        _seed(cache, _name(4), _ms(18, day=4))
+        _put(cache, _name(4), _line(WORK, HOME))
+        recluster_routes(cache, RouteConfig())
+        assert len(cache.route_def_map()) == 2
+        _put(cache, _name(3), _line(HOME, WORK))
+        _put(cache, _name(4), _line(HOME, WORK))
+        recluster_routes(cache, RouteConfig())
+        forward = _ids(cache)[_name(1)][1]
+        assert _ids(cache)[_name(3)][1] == forward
+        stored = cache.route_def_map()
+        assert len(stored) == 2
+        retired = [route for route in stored.values() if route.route_id != forward]
+        assert len(retired) == 1
+        assert retired[0].pair_route_id is None
+        assert stored[forward].pair_route_id is None
+        when = datetime(2026, 9, 11, 10, 0, tzinfo=TZ)
+        files = build_site_files(**_publish_kwargs(cache, None, when))
+        stats = json.loads(files["stats.json"])
+        assert retired[0].route_id not in {item["id"] for item in stats["routes"]}
+        assert f"routes/route-{retired[0].route_id}.html" not in files
+        assert "Return route" not in files[f"routes/route-{forward}.html"]
+        site = tmp_path / "site"
+        stale = site / "routes" / f"route-{retired[0].route_id}.html"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("<html>old</html>", encoding="utf-8")
+        write_site_files(site, files)
+        assert not stale.exists()
+        _seed(cache, _name(5), _ms(12, day=5))
+        _put(cache, _name(5), [(0.0, 0.02), (0.0, 0.04)])
+        _seed(cache, _name(6), _ms(12, day=6))
+        _put(cache, _name(6), [(0.0, 0.02), (0.0, 0.04)])
+        recluster_routes(cache, RouteConfig())
+        fresh = _ids(cache)[_name(5)][1]
+        assert fresh is not None
+        assert fresh != retired[0].route_id
+        assert fresh != forward
+
+
+def test_best_branch_needs_three_drives() -> None:
+    one = type("Row", (), {"git_branch": "nightly", "drives": 1, "engaged_s": 10.0, "total_s": 20.0})()
+    three = type("Row", (), {"git_branch": "release", "drives": 3, "engaged_s": 9.0, "total_s": 30.0})()
+    assert _best_branch([one]) == "—"
+    assert _best_branch([one, three]) == "release (n=3)"
+    assert _best_branch([one, three], RouteConfig(best_min_drives=5)) == "—"
+
+
+def test_phone_route_list_and_favicon_are_in_the_page(tmp_path: Path) -> None:
+    when = datetime(2026, 9, 11, 10, 0, tzinfo=TZ)
+    with Cache(tmp_path / "c.sqlite") as cache:
+        _ab_pair(cache, 1, 2)
+        _seed(cache, _name(3), _ms(9, day=3))
+        _put(cache, _name(3), _line(HOME, WORK))
+        recluster_routes(cache, RouteConfig())
+        files = build_site_files(**_publish_kwargs(cache, None, when))
+    page = files["index.html"]
+    assert 'data-label="Diseng./10 mi"' in page
+    assert 'href="data:,"' in page
+    assert "@media (max-width: 42rem)" in page
+    assert 'class="branch-picker"' in files["filter.html"]
+    assert "branches selected" in files["filter.html"]
 
 
 def test_routes_file_sets_the_commute_zone(tmp_path: Path) -> None:

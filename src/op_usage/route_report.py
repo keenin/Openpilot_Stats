@@ -117,6 +117,12 @@ def render_route_report(
     lines.append(f"one_offs={one_offs}")
     lines.append(f"unknown={unknown}")
     lines.append(f"fallback={fallback}")
+    tiebreak = sum(
+        1
+        for drive in passing
+        if (row := _status(drive)) is not None and row.status == "member" and row.reason == "tiebreak"
+    )
+    lines.append(f"tiebreak={tiebreak}")
     lines.append(f"unassigned={unassigned}")
     lines.append(f"excluded={excluded}")
     lines.append(f"commute_routes={commute_routes}")
@@ -196,6 +202,8 @@ def render_route_report(
     lines.append(f"coverage_hist {hist_text}")
     lines.append(f"coverage_no_trace={no_trace}")
 
+    for line in _fallback_detail_lines(passing, assignments, traces, route_defs, names, cfg, tz):
+        lines.append(line)
     for line in _near_miss_lines(passing, assignments, traces, route_defs, cfg, tz):
         lines.append(line)
     for _ms, line in sorted(differ):
@@ -264,6 +272,38 @@ def _on_commute_route(row: Assignment | None, routes, home_id, work_id) -> bool:
         ends = {route.start_place, route.end_place}
         return ends == {home_id, work_id}
     return False
+
+
+def _fallback_detail_lines(drives, assignments, traces, routes, names, cfg: RouteConfig, tz: ZoneInfo) -> list[str]:
+    """One line per fallback drive. Candidates are path matches. No coordinates."""
+    lines = []
+    for drive in drives:
+        row = assignments.get(drive.route_name)
+        if row is None or row.status != "fallback":
+            continue
+        trace = traces.get(drive.route_name)
+        parts: list[str] = []
+        if trace is not None and len(trace.points) >= 2 and row.start_place is not None and row.end_place is not None:
+            for route in sorted(routes, key=lambda item: item.route_id):
+                if route.start_place != row.start_place or route.end_place != row.end_place:
+                    continue
+                rep = traces.get(route.representative)
+                if rep is None or len(rep.points) < 2:
+                    continue
+                match = match_traces(trace.points, rep.points, match_m=cfg.match_m)
+                geom = match.max_dev_m <= cfg.match_m + 0.5 and match.overlap + 1.0e-9 >= cfg.overlap
+                if not geom:
+                    continue
+                length = miles_within_typical(drive, route.typical_miles, cfg)
+                length_text = {True: "pass", False: "fail"}.get(length, "skip")
+                label = names.get(route.route_id, f"Route {route.route_id}")
+                parts.append(
+                    f"{label}:dev_m={match.mean_dev_m:.0f},cover={match.overlap * 100:.0f}%,length={length_text}"
+                )
+        local = _local(drive, tz)
+        cand = "; ".join(parts) if parts else "none"
+        lines.append(f"fallback_detail {local:%Y-%m-%d} {drive.miles():.1f} {drive.route_name} {cand}")
+    return lines
 
 
 def _near_miss_lines(drives, assignments, traces, routes, cfg: RouteConfig, tz: ZoneInfo) -> list[str]:

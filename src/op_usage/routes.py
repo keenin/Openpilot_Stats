@@ -371,7 +371,10 @@ def recluster_routes(
     key_place = {key: place_ids[index] for key, index in key_index.items()}
     ends = {drive.route_name: _stored_ends(drive.route_name, world, key_place) for drive in drives}
     groups, assigned = _replay(world, drives, ends)
-    _stamp_ids(groups, cache.route_def_map(), _old_members(cache.assignment_map()))
+    _merge_duplicate_variants(world, groups, assigned)
+    _retry_ambiguous(world, drives, groups, assigned)
+    stored_routes = cache.route_def_map()
+    _stamp_ids(groups, stored_routes, _old_members(cache.assignment_map()))
     for group in groups:
         if group.route_id is None:
             continue
@@ -379,8 +382,9 @@ def recluster_routes(
         group.typical = _median_miles(group.core, world)
         for name in group.core:
             prev = assigned[name]
+            reason = prev.reason if prev.reason in ("tiebreak", "length") else "trace"
             assigned[name] = Assignment(
-                name, "member", group.route_id, prev.start_place, prev.end_place, "trace"
+                name, "member", group.route_id, prev.start_place, prev.end_place, reason
             )
     _fallback_pass(world, drives, groups, ends, assigned)
     pairs = _link_pairs(
@@ -408,6 +412,19 @@ def recluster_routes(
             start_place=assignment.start_place,
             end_place=assignment.end_place,
             reason=assignment.reason,
+        )
+    live_ids = {group.route_id for group in groups if group.route_id is not None}
+    for route_id, old in stored_routes.items():
+        if route_id in live_ids or old.pair_route_id is None:
+            continue
+        cache.save_route_def(
+            route_id,
+            start_place=old.start_place,
+            end_place=old.end_place,
+            representative=old.representative,
+            typical_miles=old.typical_miles,
+            first_start_ms=old.first_start_ms,
+            pair_route_id=None,
         )
     cache.set_routes_clustered()
     cache.commit()
@@ -644,6 +661,122 @@ def _place_ids(
     return mapping
 
 
+def _clearly_closer(best_m: float, other_m: float, cfg: RouteConfig) -> bool:
+    """True when ``best_m`` is far enough below ``other_m`` to pick it."""
+    if other_m - best_m >= cfg.dev_margin_m - 1.0e-6:
+        return True
+    if other_m > 0 and best_m <= other_m * (1.0 - cfg.dev_margin_frac) + 1.0e-9:
+        return True
+    return False
+
+
+def _select_candidate(world: _World, drive: DriveRow, options):
+    """Pick one path match, or say the drive is a tie or a miss.
+
+    ``options`` is ``(item, representative name, typical miles)``.
+    A length pass beats a length miss. If several remain, the lowest
+    mean deviation wins when it is clearly lower. A real tie returns
+    ``(None, "ambiguous")``. No path match returns ``(None, "none")``.
+    Every path match failing the length check also returns ``"none"``,
+    so a different length can still form its own group. A later merge
+    folds that group back when the medoids match.
+    """
+    found = []
+    for item, rep, typical in options:
+        match = _cached_match(world, drive.route_name, rep)
+        if match is None or not _geom_ok(match, world.cfg):
+            continue
+        length = miles_within_typical(drive, typical, world.cfg)
+        found.append((item, match, length))
+    if not found:
+        return None, "none"
+    passing = [item for item in found if item[2] is True]
+    if passing:
+        pool = passing
+    elif any(item[2] is None for item in found):
+        pool = [item for item in found if item[2] is not False]
+    else:
+        return None, "none"
+    pool.sort(key=lambda item: (item[1].mean_dev_m, _option_order(item[0])))
+    if len(pool) == 1:
+        reason = "length" if len(found) > 1 and len(passing) == 1 else "trace"
+        return pool[0][0], reason
+    if _clearly_closer(pool[0][1].mean_dev_m, pool[1][1].mean_dev_m, world.cfg):
+        return pool[0][0], "tiebreak"
+    return None, "ambiguous"
+
+
+def _option_order(item) -> tuple:
+    start = getattr(item, "first_start_ms", 0) or 0
+    rep = getattr(item, "rep", "") or ""
+    return (start, rep)
+
+
+def _join_group(world: _World, group: _Group, drive: DriveRow, assigned: dict, reason: str) -> None:
+    group.core.append(drive.route_name)
+    group.typical = _median_miles(group.core, world)
+    if _shapes(world, drive.route_name) or not _shapes(world, group.rep):
+        group.rep = _medoid(world, group.core)
+    prev = assigned.get(drive.route_name)
+    start = group.start_place if prev is None else prev.start_place
+    end = group.end_place if prev is None else prev.end_place
+    assigned[drive.route_name] = Assignment(drive.route_name, "pending", None, start, end, reason)
+
+
+def _merge_duplicate_variants(world: _World, groups: list[_Group], assigned: dict) -> None:
+    """Fold a same-place route into an earlier one when the medoids match.
+
+    A one-off stays a one-off. Two numbered paths that are the same road
+    become one route. The earlier drive keeps the group.
+    """
+    changed = True
+    while changed:
+        changed = False
+        ordered = sorted(groups, key=lambda group: (group.first_start_ms, group.core[0] if group.core else ""))
+        for index, keeper in enumerate(ordered):
+            if len(keeper.core) < 2:
+                continue
+            for other in ordered[index + 1 :]:
+                if len(other.core) < 2:
+                    continue
+                if other.start_place != keeper.start_place or other.end_place != keeper.end_place:
+                    continue
+                match = _cached_match(world, other.rep, keeper.rep)
+                if match is None or not _geom_ok(match, world.cfg):
+                    continue
+                keeper.core.extend(other.core)
+                keeper.first_start_ms = min(keeper.first_start_ms, other.first_start_ms)
+                keeper.rep = _medoid(world, keeper.core)
+                keeper.typical = _median_miles(keeper.core, world)
+                for name in other.core:
+                    prev = assigned[name]
+                    assigned[name] = Assignment(
+                        name, "pending", None, prev.start_place, prev.end_place, prev.reason
+                    )
+                groups.remove(other)
+                changed = True
+                break
+            if changed:
+                break
+
+
+def _retry_ambiguous(world: _World, drives: list[DriveRow], groups: list[_Group], assigned: dict) -> None:
+    """Try again after duplicate routes were merged."""
+    for drive in drives:
+        row = assigned.get(drive.route_name)
+        if row is None or row.status != "fallback" or row.reason != "ambiguous":
+            continue
+        options = [
+            (group, group.rep, group.typical)
+            for group in groups
+            if group.start_place == row.start_place and group.end_place == row.end_place
+        ]
+        picked, why = _select_candidate(world, drive, options)
+        if picked is None:
+            continue
+        _join_group(world, picked, drive, assigned, why)
+
+
 def _replay(
     world: _World,
     drives: list[DriveRow],
@@ -668,27 +801,19 @@ def _replay(
         )
         if not both:
             continue
-        hits = [
-            group
+        options = [
+            (group, group.rep, group.typical)
             for group in groups
-            if group.start_place == start_place
-            and group.end_place == end_place
-            and _accept(world, drive, group.rep, group.typical)
+            if group.start_place == start_place and group.end_place == end_place
         ]
-        if len(hits) >= 2:
+        picked, why = _select_candidate(world, drive, options)
+        if why == "ambiguous":
             assigned[drive.route_name] = Assignment(
                 drive.route_name, "fallback", None, start_place, end_place, "ambiguous"
             )
             continue
-        if len(hits) == 1:
-            group = hits[0]
-            group.core.append(drive.route_name)
-            group.typical = _median_miles(group.core, world)
-            if _shapes(world, drive.route_name) or not _shapes(world, group.rep):
-                group.rep = _medoid(world, group.core)
-            assigned[drive.route_name] = Assignment(
-                drive.route_name, "pending", None, start_place, end_place, "trace"
-            )
+        if picked is not None:
+            _join_group(world, picked, drive, assigned, why)
             continue
         groups.append(
             _Group(
@@ -808,14 +933,6 @@ def _fallback_choice(world: _World, drive: DriveRow, numbered, start_place, end_
     if trace is None or not trace.points:
         return "unknown", None, "no_gps"
     return "unknown", None, "unclear"
-
-
-def _accept(world: _World, drive: DriveRow, rep: str, typical: float | None) -> bool:
-    match = _cached_match(world, drive.route_name, rep)
-    if match is None or not _geom_ok(match, world.cfg):
-        return False
-    band = miles_within_typical(drive, typical, world.cfg)
-    return band is not False
 
 
 def _geom_ok(match: TraceMatch, cfg: RouteConfig) -> bool:
@@ -1104,25 +1221,24 @@ def _join_place(lat: float, lon: float, places: dict, radius_m: float) -> int:
 
 
 def _attach_both(world, drive, targets, assigned, start_place, end_place) -> None:
-    hits = [
-        target
+    options = [
+        (target, target.rep, _target_typical(world, target))
         for target in targets
-        if target.start_place == start_place
-        and target.end_place == end_place
-        and _accept(world, drive, target.rep, _target_typical(world, target))
+        if target.start_place == start_place and target.end_place == end_place
     ]
-    if len(hits) >= 2:
+    picked, why = _select_candidate(world, drive, options)
+    if why == "ambiguous":
         assigned[drive.route_name] = Assignment(
             drive.route_name, "fallback", None, start_place, end_place, "ambiguous"
         )
         return
-    if len(hits) == 1 and hits[0].kind == "route":
+    if picked is not None and picked.kind == "route":
         assigned[drive.route_name] = Assignment(
-            drive.route_name, "member", hits[0].route_id, start_place, end_place, "trace"
+            drive.route_name, "member", picked.route_id, start_place, end_place, why
         )
         return
-    if len(hits) == 1 and hits[0].kind == "one_off":
-        _promote(world, drive, hits[0], targets, assigned, start_place, end_place)
+    if picked is not None and picked.kind == "one_off":
+        _promote(world, drive, picked, targets, assigned, start_place, end_place)
         return
     target = _Target(
         kind="one_off",
@@ -1165,6 +1281,17 @@ def _promote(world, drive, one_off: _Target, targets, assigned, start_place, end
     if seed is not None:
         first = min(first, seed.start_time_utc_ms) if first else seed.start_time_utc_ms
     targets.remove(one_off)
+    for existing in targets:
+        if existing.kind != "route":
+            continue
+        if existing.start_place != start_place or existing.end_place != end_place:
+            continue
+        match = _cached_match(world, rep, existing.rep)
+        if match is None or not _geom_ok(match, world.cfg):
+            continue
+        for name in names:
+            assigned[name] = Assignment(name, "member", existing.route_id, start_place, end_place, "trace")
+        return
     targets.append(
         _Target(
             kind="route",

@@ -344,8 +344,9 @@ def run_pipeline(
                 miles_stats.skipped_unparsed,
                 miles_stats.failed,
             )
-            # Old drives have no route_engagement row. Read qlogs already
-            # on disk and store the profile. A current row is skipped.
+            # A drive with no profile row is filled from qlogs on disk.
+            # An older profile version stays until backfill-engagement.
+            # A drive parsed above already has the current version.
             # Nothing is deleted. metadata-only does not reach this.
             fill_engagement_profiles(
                 cache,
@@ -354,6 +355,7 @@ def run_pipeline(
                 jobs=settings.parse_jobs,
                 openpilot_path=settings.openpilot_path,
                 cereal_path=settings.cereal_path,
+                only_missing=True,
             )
             # New drives only, and only after an explicit recluster.
             # This does not read old qlogs again.

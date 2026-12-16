@@ -62,6 +62,12 @@ class RouteConfig:
     profile_max_diff: float = 0.20
     profile_margin: float = 0.10
     profile_overlap: float = 0.70
+    # A path match wins over the next one when its mean deviation is
+    # this fraction lower, or this many meters lower.
+    dev_margin_frac: float = 0.25
+    dev_margin_m: float = 50.0
+    # Best branch needs at least this many drives on the route.
+    best_min_drives: float = 3.0
 
 
 def default_routes_path() -> Path:
