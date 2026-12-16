@@ -81,12 +81,22 @@ def qualifies(
     drive: DriveRow,
     min_miles: float = MIN_MILES,
     min_duration_s: float = MIN_DURATION_S,
+    min_engaged_s: float = 0.0,
 ) -> bool:
+    """True when this drive can enter a stat.
+
+    Miles are qlog miles when that value is stored, otherwise comma
+    distance. ``min_engaged_s`` of 0 keeps the old rule: any engagement.
+    A positive value requires at least that many engaged seconds.
+    """
     if not drive.git_commit or drive.miles() < min_miles:
         return False
     if float(drive.total_drive_time_s) < min_duration_s:
         return False
-    return (drive.engaged_time_s or 0.0) > 0
+    engaged = float(drive.engaged_time_s or 0.0)
+    if min_engaged_s > 0:
+        return engaged >= min_engaged_s
+    return engaged > 0
 
 
 def park_time_usable(drive: DriveRow) -> bool:
@@ -132,8 +142,19 @@ def aggregate_commits(
     min_miles: float = MIN_MILES,
     min_drives: int = MIN_DRIVES_PER_COMMIT,
     weights_lookup: WeightsLookup | None = None,
+    min_duration_s: float = MIN_DURATION_S,
+    min_engaged_s: float = 0.0,
 ) -> list[CommitRow]:
-    qualifying = [d for d in drives if qualifies(d, min_miles=min_miles)]
+    qualifying = [
+        d
+        for d in drives
+        if qualifies(
+            d,
+            min_miles=min_miles,
+            min_duration_s=min_duration_s,
+            min_engaged_s=min_engaged_s,
+        )
+    ]
     groups = _sha_groups(d for d in qualifying if not is_master_branch(d.git_branch))
     groups.extend(_master_eras(
         [d for d in qualifying if is_master_branch(d.git_branch)],

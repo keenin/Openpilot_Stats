@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from op_usage import MIN_DRIVES_PER_COMMIT, MIN_MILES, SITE_VERSION
+from op_usage import MIN_DRIVES_PER_COMMIT, MIN_DURATION_S, MIN_MILES, SITE_VERSION
 from op_usage.aggregate import (
     CommitRow,
     DriveView,
@@ -44,6 +44,10 @@ def render_site(
     commute: list[CommitRow] | None = None,
     other: list[CommitRow] | None = None,
     charts: dict[tuple[str, str, str], BranchChart] | None = None,
+    lead: str = "",
+    title: str = "Openpilot Stats",
+    extra_script: str = "",
+    skip_tables: bool = False,
 ) -> str:
     """One table, or commute beside non-commute when ``commute`` is not None.
 
@@ -58,15 +62,19 @@ def render_site(
     tz = ZoneInfo(display_tz)
     generated_local = generated_at.astimezone(tz)
     stamp = generated_local.strftime("%Y-%m-%d %H:%M %Z")
-    if commute is None:
+    if skip_tables:
+        body = ""
+    elif commute is None:
         body = _main_table(_commit_rows(commits, tz))
     else:
         other_rows = [] if other is None else other
         body = _split_columns(commute, other_rows, commits, tz, charts or {})
     return _PAGE.format(
         stamp=html.escape(stamp),
-        body=body,
+        body=lead + body,
         version=html.escape(SITE_VERSION),
+        title=html.escape(title),
+        extra_script=extra_script,
     )
 
 
@@ -82,6 +90,11 @@ def render_drives(
     places: Places | None = None,
     endpoints_by_route: dict[str, RouteEndpoints] | None = None,
     profiles_by_route: dict[str, EngagementRow] | None = None,
+    min_duration_s: float = MIN_DURATION_S,
+    min_engaged_s: float = 0.0,
+    lead: str = "",
+    title: str = "Openpilot Stats",
+    extra_script: str = "",
 ) -> str:
     """Group drives and render HTML.
 
@@ -100,11 +113,18 @@ def render_drives(
         "min_miles": min_miles,
         "min_drives": min_drives,
         "weights_lookup": weights_lookup,
+        "min_duration_s": min_duration_s,
+        "min_engaged_s": min_engaged_s,
+    }
+    page = {
+        "lead": lead,
+        "title": title,
+        "extra_script": extra_script,
     }
     commits = aggregate_commits(drives, **grouped)
     if places is None:
         if commute_route_ids is None:
-            return render_site(commits, generated_at=generated_at, display_tz=display_tz)
+            return render_site(commits, generated_at=generated_at, display_tz=display_tz, **page)
         commute_drives, other_drives = partition_drives(drives, commute_route_ids)
     else:
         ids = set() if commute_route_ids is None else commute_route_ids
@@ -123,6 +143,8 @@ def render_drives(
         places,
         endpoints_by_route or {},
         display_tz,
+        min_duration_s=min_duration_s,
+        min_engaged_s=min_engaged_s,
     )
     return render_site(
         commits,
@@ -131,6 +153,7 @@ def render_drives(
         commute=commute_rows,
         other=aggregate_commits(other_drives, **grouped),
         charts=charts,
+        **page,
     )
 
 
@@ -252,7 +275,8 @@ def format_date_range(first_ms: int, last_ms: int, tz: ZoneInfo) -> str:
 
 
 def format_drive_date(ms: int, tz: ZoneInfo) -> str:
-    return _local(ms, tz).strftime("%Y-%m-%d %H:%M")
+    """Calendar day only. The public page does not show the clock time."""
+    return _local(ms, tz).strftime("%Y-%m-%d")
 
 
 def _local(ms: int, tz: ZoneInfo) -> datetime:
@@ -325,6 +349,8 @@ def _commute_charts(
     places: Places | None,
     endpoints: dict[str, RouteEndpoints],
     display_tz: str,
+    min_duration_s: float = MIN_DURATION_S,
+    min_engaged_s: float = 0.0,
 ) -> dict[tuple[str, str, str], BranchChart]:
     """One chart per commute group that passes the gate. Own drives only."""
     if profiles is None or places is None:
@@ -345,6 +371,8 @@ def _commute_charts(
             endpoints_by_route=endpoints,
             hints=hints,
             display_tz=display_tz,
+            min_duration_s=min_duration_s,
+            min_engaged_s=min_engaged_s,
         )
         if chart is not None:
             charts[group_key(row)] = chart
@@ -555,9 +583,10 @@ _PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <meta name="color-scheme" content="dark">
   <meta name="text-scale" content="scale">
-  <title>Openpilot Stats</title>
+  <title>{title}</title>
   <style>
     :root {{
       color-scheme: dark;
@@ -798,6 +827,94 @@ _PAGE = """<!DOCTYPE html>
     }}
     @media (pointer: coarse) {{
       .route-chart summary {{ min-block-size: 2.75rem; }}
+      details.one-offs summary {{ min-block-size: 2.75rem; }}
+    }}
+    .scroll {{
+      overflow-x: auto;
+      max-width: 100%;
+    }}
+    details.one-offs {{
+      margin: 1rem 0.15rem;
+    }}
+    details.one-offs summary {{
+      cursor: pointer;
+      font-weight: 650;
+    }}
+    .filter-controls {{
+      display: grid;
+      gap: 0.8rem;
+      margin: 0 0.15rem 1rem;
+    }}
+    .filter-controls select,
+    .filter-controls label {{
+      font: inherit;
+      font-size: 1rem;
+    }}
+    .filter-controls select {{
+      display: block;
+      margin-top: 0.25rem;
+      min-block-size: 2.75rem;
+      max-width: 100%;
+      background: var(--btn);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.3rem 0.5rem;
+    }}
+    fieldset.branches {{
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin: 0;
+      padding: 0.6rem 0.8rem;
+    }}
+    fieldset.branches label {{
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-block-size: 2.75rem;
+    }}
+    details.branch-picker {{
+      margin: 0;
+    }}
+    details.branch-picker summary {{
+      cursor: pointer;
+      font-weight: 650;
+      min-block-size: 2.75rem;
+    }}
+    @media (max-width: 72em) {{
+      table.main.routes {{ display: table; width: 100%; }}
+      table.main.routes thead {{ display: table-header-group; }}
+      table.main.routes tbody {{ display: table-row-group; }}
+      table.main.routes tr {{ display: table-row; }}
+      table.main.routes th,
+      table.main.routes td {{
+        display: table-cell;
+        width: auto;
+        border-bottom: 1px solid var(--line);
+      }}
+    }}
+    @media (max-width: 42rem) {{
+      table.main.routes thead {{ display: none; }}
+      table.main.routes,
+      table.main.routes tbody,
+      table.main.routes tr {{ display: block; width: 100%; }}
+      table.main.routes tr {{
+        padding-block: 0.35rem;
+        border-bottom: 1px solid var(--line);
+      }}
+      table.main.routes td {{
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        width: auto;
+        border-bottom: none;
+        padding-block: 0.2rem;
+      }}
+      table.main.routes td::before {{
+        content: attr(data-label);
+        color: var(--muted);
+        font-weight: 650;
+      }}
     }}
     @media (forced-colors: active) {{
       .route-line, .route-tick, .route-axis {{ stroke: CanvasText; }}
@@ -858,6 +975,26 @@ _PAGE = """<!DOCTYPE html>
       return fig;
     }}
 
+    function axisTicks(cap) {{
+      var step = 2;
+      if (cap > 16) step = 4;
+      if (cap > 40) step = 10;
+      var ticks = [];
+      var km = 0;
+      while (km < cap - 1e-6) {{
+        ticks.push(km);
+        km += step;
+      }}
+      var last = ticks.length ? ticks[ticks.length - 1] : 0;
+      if (Math.abs(last - cap) > 0.05) ticks.push(cap);
+      if (ticks.length >= 2) {{
+        var prev = ticks[ticks.length - 2];
+        var end = ticks[ticks.length - 1];
+        if ((end - prev) / cap < 0.15) ticks.splice(ticks.length - 2, 1);
+      }}
+      return ticks;
+    }}
+
     function renderRouteSvg(data, panel) {{
       var svg = document.createElementNS(SVGNS, "svg");
       svg.setAttribute("viewBox", "0 0 360 200");
@@ -871,10 +1008,12 @@ _PAGE = """<!DOCTYPE html>
         svg.appendChild(hLine(left, right, y, "route-axis"));
         svg.appendChild(label(left - 6, y + 4, String(tick), "end"));
       }});
-      [0, 2, 4, 6, 8, 10].forEach(function (km) {{
+      axisTicks(cap).forEach(function (km, index, ticks) {{
         var x = xPx(km, left, right, cap);
-        var text = km === 10 ? "10 km" : String(km);
-        svg.appendChild(label(x, 178, text, km === 0 ? "start" : (km === 10 ? "end" : "middle")));
+        var end = index === ticks.length - 1;
+        var text = end ? (km + " km") : String(km);
+        var anchor = index === 0 ? "start" : (end ? "end" : "middle");
+        svg.appendChild(label(x, 178, text, anchor));
       }});
       var y = panel.y || [];
       var binKm = data.binKm || 0.2;
@@ -1036,6 +1175,11 @@ _PAGE = """<!DOCTYPE html>
         if (!open) renderRouteCharts(row);
       }});
     }});
+    document.querySelectorAll(".route-chart").forEach(function (node) {{
+      if (node.closest("tr.detail")) return;
+      renderRouteChart(node);
+    }});
+    {extra_script}
   </script>
 </body>
 </html>

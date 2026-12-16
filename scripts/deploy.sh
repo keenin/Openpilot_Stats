@@ -76,20 +76,80 @@ assert_publishable_index() {
   fi
 }
 
-# The commit tree must be exactly one file, index.html.
-assert_only_index_html() {
+# Fixed publish set. Anything else is refused.
+allowed_path() {
+  case "$1" in
+    index.html|filter.html|stats.json)
+      return 0
+      ;;
+  esac
+  [[ "$1" =~ ^routes/route-[0-9]+\.html$ ]] && return 0
+  [[ "$1" =~ ^routes/route-[0-9]+\.json$ ]] && return 0
+  return 1
+}
+
+# The commit tree must be a subset of the allowlist, and must not be empty.
+assert_allowlist() {
   local repo=$1
-  local listing
+  local path listing
   listing="$(git -C "$repo" ls-files)"
-  if [[ "$listing" != "index.html" ]]; then
-    echo "refusing to commit: staged tree must contain only index.html" >&2
-    if [[ -n "$listing" ]]; then
-      printf '%s\n' "$listing" >&2
-    else
-      echo "(staged tree is empty)" >&2
-    fi
+  if [[ -z "$listing" ]]; then
+    echo "refusing to commit: staged tree is empty" >&2
     exit 1
   fi
+  while IFS= read -r path; do
+    if ! allowed_path "$path"; then
+      echo "refusing to commit: ${path} is not on the site allowlist" >&2
+      exit 1
+    fi
+  done <<< "$listing"
+}
+
+# Copy only allowlisted files. Abort when the source has anything else.
+copy_allowlisted() {
+  local src=$1
+  local dest=$2
+  local file rel count=0
+  while IFS= read -r -d '' file; do
+    rel="${file#"$src"/}"
+    if ! allowed_path "$rel"; then
+      echo "refusing to publish ${rel}: not on the site allowlist" >&2
+      exit 1
+    fi
+    mkdir -p "$dest/$(dirname -- "$rel")"
+    cp -f -- "$file" "$dest/$rel"
+    count=$((count + 1))
+  done < <(find "$src" -type f ! -name '.*' -print0)
+  if [[ "$count" -lt 1 ]]; then
+    echo "site dir has no files to publish" >&2
+    exit 1
+  fi
+}
+
+# Every HTML file must close and must carry the site version.
+assert_html_files() {
+  local dir=$1
+  local version=$2
+  local file rel
+  while IFS= read -r -d '' file; do
+    rel="${file#"$dir"/}"
+    if ! grep -q '</html>' "$file"; then
+      echo "refusing to publish $rel: missing closing </html> tag" >&2
+      exit 1
+    fi
+    if ! grep -F -q -- "$version" "$file"; then
+      echo "refusing to publish $rel: does not contain site version ${version}" >&2
+      exit 1
+    fi
+  done < <(find "$dir" -type f -name '*.html' -print0)
+  assert_publishable_index "$dir/index.html" "$version"
+}
+
+# Abort when any staged file contains private data.
+privacy_scan() {
+  local dir=$1
+  local root=$2
+  PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m op_usage.privacy "$dir"
 }
 
 deploy_main() {
@@ -105,6 +165,11 @@ deploy_main() {
   version="$(read_site_version "$root/src/op_usage/__init__.py")"
   assert_publishable_index "$site/index.html" "$version"
   site="$(cd "$site" && pwd)"
+  stage="$(mktemp -d)"
+  trap 'rm -rf "$stage"' EXIT
+  copy_allowlisted "$site" "$stage"
+  assert_html_files "$stage" "$version"
+  privacy_scan "$stage" "$root"
 
   repo="$(expand_tilde "${OP_USAGE_SITE_REPO_DIR:-$HOME/.cache/op-usage/site-repo}")"
   remote="$(expand_tilde "${OP_USAGE_SITE_REMOTE:-git@github.com:keenin/Openpilot_Stats.git}")"
@@ -179,12 +244,15 @@ deploy_main() {
   git -C "$repo_phys" checkout -f -B site origin/site
   git -C "$repo_phys" reset --hard origin/site
 
-  # The branch holds only the page. Drop every other worktree entry.
+  # Replace the worktree with the checked stage. The commit is only
+  # the allowlist. A file that is no longer generated is removed here,
+  # and only inside this site checkout.
   find "$repo_phys" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
-  cp -f -- "$site/index.html" "$repo_phys/index.html"
-  assert_publishable_index "$repo_phys/index.html" "$version"
+  cp -a "$stage"/. "$repo_phys"/
+  assert_html_files "$repo_phys" "$version"
+  privacy_scan "$repo_phys" "$root"
   git -C "$repo_phys" add -A
-  assert_only_index_html "$repo_phys"
+  assert_allowlist "$repo_phys"
 
   if git -C "$repo_phys" diff --cached --quiet; then
     echo "site unchanged; skipping commit"

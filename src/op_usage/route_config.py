@@ -32,6 +32,10 @@ class RouteConfig:
     accuracy_m: float = 50.0
     # Start and end fixes within this distance share a place.
     place_radius_m: float = 250.0
+    # An endpoint this close to configured home or work counts as that
+    # place before the 250 m cluster step. Non-commute places stay at
+    # place_radius_m. 0 turns the zone off.
+    commute_zone_m: float = 2000.0
     # A drive matches a route when it stays inside this distance.
     match_m: float = 300.0
     # Share of the drive trace that must lie on the route.
@@ -58,6 +62,12 @@ class RouteConfig:
     profile_max_diff: float = 0.20
     profile_margin: float = 0.10
     profile_overlap: float = 0.70
+    # A path match wins over the next one when its mean deviation is
+    # this fraction lower, or this many meters lower.
+    dev_margin_frac: float = 0.25
+    dev_margin_m: float = 50.0
+    # Best branch needs at least this many drives on the route.
+    best_min_drives: float = 3.0
 
 
 def default_routes_path() -> Path:

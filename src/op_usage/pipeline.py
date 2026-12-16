@@ -24,11 +24,11 @@ from op_usage.gps import fill_gps_cache
 from op_usage.places import places_from_path
 from op_usage.miles import recompute_miles
 from op_usage.qlog import EngagedResult, extract_engaged_time_from_qlogs, load_event_module
-from op_usage.route_config import load_route_config
+from op_usage.route_config import load_route_config, load_route_labels
 from op_usage.routes import assign_new_drives
 from op_usage.traces import TraceExtract, TraceParams, extract_trace_from_qlogs, trace_params
 from op_usage.qlog_store import list_local_segments, load_route_qlogs, missing_segments, split_route_name
-from op_usage.site import render_drives, write_site
+from op_usage.publish import build_site_files, write_site_files
 from op_usage.weights import make_weights_lookup
 
 log = logging.getLogger(__name__)
@@ -81,7 +81,7 @@ def generate_from_cache(settings: Settings, cache: Cache) -> Path:
     drives = list(cache.iter_drives())
     route_ids = _commute_route_ids(settings)
     places = places_from_path(settings.places_path)
-    html = render_drives(
+    files = build_site_files(
         drives,
         generated_at=datetime.now(timezone.utc),
         display_tz=settings.display_tz,
@@ -90,14 +90,19 @@ def generate_from_cache(settings: Settings, cache: Cache) -> Path:
         places=places,
         endpoints_by_route=cache.endpoint_map() if places is not None else None,
         profiles_by_route=cache.engagement_map(),
+        assignments=cache.assignment_map(),
+        route_defs=list(cache.route_def_map().values()),
+        stored_places=cache.place_map(),
+        labels=load_route_labels(),
+        cfg=load_route_config(),
     )
-    path = write_site(settings.site_dir, html)
+    path = write_site_files(settings.site_dir, files)
     if places is not None:
-        log.info("wrote %s (gps commute)", path)
+        log.info("wrote %s (gps commute, %d files)", path, len(files))
     elif route_ids is None:
-        log.info("wrote %s (one table)", path)
+        log.info("wrote %s (one table, %d files)", path, len(files))
     else:
-        log.info("wrote %s (commute split, %d route ids)", path, len(route_ids))
+        log.info("wrote %s (commute split, %d route ids, %d files)", path, len(route_ids), len(files))
     return path
 
 
@@ -339,8 +344,9 @@ def run_pipeline(
                 miles_stats.skipped_unparsed,
                 miles_stats.failed,
             )
-            # Old drives have no route_engagement row. Read qlogs already
-            # on disk and store the profile. A current row is skipped.
+            # A drive with no profile row is filled from qlogs on disk.
+            # An older profile version stays until backfill-engagement.
+            # A drive parsed above already has the current version.
             # Nothing is deleted. metadata-only does not reach this.
             fill_engagement_profiles(
                 cache,
@@ -349,10 +355,15 @@ def run_pipeline(
                 jobs=settings.parse_jobs,
                 openpilot_path=settings.openpilot_path,
                 cereal_path=settings.cereal_path,
+                only_missing=True,
             )
             # New drives only, and only after an explicit recluster.
             # This does not read old qlogs again.
-            assign_new_drives(cache, load_route_config())
+            assign_new_drives(
+                cache,
+                load_route_config(),
+                places_from_path(settings.places_path),
+            )
 
         cache.mark_run()
         cache.commit()

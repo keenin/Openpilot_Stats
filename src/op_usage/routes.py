@@ -11,6 +11,11 @@ route's representative trace, not to every drive in the pair.
 A route needs two drives. One drive is a one-off until a second drive
 matches it. Route numbers start at 1 and follow the earliest drive.
 Adding a drive does not change numbers already stored.
+
+When home and work are configured, an endpoint inside ``commute_zone_m``
+counts as that place before the 250 m cluster step. A drive that then
+matches the commute path but fails the length check stays on its own
+commute variant. It is not merged into the main commute route.
 ``recluster-routes`` is the full rebuild. It refreshes representatives.
 Nightly only attaches new drives, and only after that rebuild has run.
 
@@ -22,6 +27,7 @@ create a route and does not move a representative.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 
 from op_usage.aggregate import denominator_s
@@ -127,6 +133,52 @@ def miles_within_typical(drive: DriveRow, typical: float | None, cfg: RouteConfi
         return None
     tolerance = max(cfg.length_frac * float(typical), cfg.length_min_mi)
     return abs(float(drive.qlog_miles) - float(typical)) <= tolerance + 1.0e-6
+
+
+def snap_endpoint(
+    lat: float,
+    lon: float,
+    places: Places | None,
+    zone_m: float,
+) -> tuple[float, float, str | None]:
+    """Use the configured place when the point sits inside the commute zone.
+
+    The role is ``home`` or ``work``. The original point is kept when
+    nothing is configured, the zone is 0, or the point is farther out.
+    The nearer place wins. An equal distance uses home.
+    """
+    if places is None or zone_m <= 0:
+        return lat, lon, None
+    home_d = distance_m(lat, lon, places.home.latitude, places.home.longitude)
+    work_d = distance_m(lat, lon, places.work.latitude, places.work.longitude)
+    limit = zone_m + 1.0e-4
+    home_hit = home_d <= limit
+    work_hit = work_d <= limit
+    if home_hit and (not work_hit or home_d <= work_d):
+        return places.home.latitude, places.home.longitude, "home"
+    if work_hit:
+        return places.work.latitude, places.work.longitude, "work"
+    return lat, lon, None
+
+
+def joined_because_of_zone(
+    lat: float,
+    lon: float,
+    places: Places | None,
+    cfg: RouteConfig,
+) -> bool:
+    """True when the commute zone, not the 250 m radius, placed this point.
+
+    The point is inside the zone and farther than ``place_radius_m`` from
+    the configured place it snapped to.
+    """
+    if places is None:
+        return False
+    _lat, _lon, role = snap_endpoint(lat, lon, places, cfg.commute_zone_m)
+    if role is None:
+        return False
+    place = places.home if role == "home" else places.work
+    return distance_m(lat, lon, place.latitude, place.longitude) > cfg.place_radius_m + 1.0e-4
 
 
 def cluster_endpoints(
@@ -284,11 +336,16 @@ def route_commit_sums(
     return sums
 
 
-def recluster_routes(cache, cfg: RouteConfig | None = None) -> ClusterStats:
+def recluster_routes(
+    cache,
+    cfg: RouteConfig | None = None,
+    places: Places | None = None,
+) -> ClusterStats:
     """Rebuild groups from every cached drive. Keep route numbers.
 
     Representatives are computed again. Rows are updated in place.
     Drive rows, qlogs, and old route numbers are not deleted.
+    ``places`` snaps endpoints inside the commute zone before clustering.
     """
     settings = cfg or RouteConfig()
     drives = sorted(cache.iter_drives(), key=_drive_order)
@@ -299,7 +356,10 @@ def recluster_routes(cache, cfg: RouteConfig | None = None) -> ClusterStats:
         engagements=cache.engagement_map(),
     )
     kept = [drive for drive in drives if _keep(drive, settings)]
-    clusters, key_index = cluster_endpoints(_end_points(kept, world), settings.place_radius_m)
+    clusters, key_index = cluster_endpoints(
+        _end_points(kept, world, places),
+        settings.place_radius_m,
+    )
     place_ids = _place_ids(clusters, cache.place_map(), settings.place_radius_m)
     for index, cluster in enumerate(clusters):
         cache.save_place(
@@ -311,7 +371,10 @@ def recluster_routes(cache, cfg: RouteConfig | None = None) -> ClusterStats:
     key_place = {key: place_ids[index] for key, index in key_index.items()}
     ends = {drive.route_name: _stored_ends(drive.route_name, world, key_place) for drive in drives}
     groups, assigned = _replay(world, drives, ends)
-    _stamp_ids(groups, cache.route_def_map(), _old_members(cache.assignment_map()))
+    _merge_duplicate_variants(world, groups, assigned)
+    _retry_ambiguous(world, drives, groups, assigned)
+    stored_routes = cache.route_def_map()
+    _stamp_ids(groups, stored_routes, _old_members(cache.assignment_map()))
     for group in groups:
         if group.route_id is None:
             continue
@@ -319,11 +382,16 @@ def recluster_routes(cache, cfg: RouteConfig | None = None) -> ClusterStats:
         group.typical = _median_miles(group.core, world)
         for name in group.core:
             prev = assigned[name]
+            reason = prev.reason if prev.reason in ("tiebreak", "length") else "trace"
             assigned[name] = Assignment(
-                name, "member", group.route_id, prev.start_place, prev.end_place, "trace"
+                name, "member", group.route_id, prev.start_place, prev.end_place, reason
             )
     _fallback_pass(world, drives, groups, ends, assigned)
-    pairs = _link_pairs(world, [group for group in groups if group.route_id is not None])
+    pairs = _link_pairs(
+        world,
+        [group for group in groups if group.route_id is not None],
+        _member_counts(assigned),
+    )
     for group in groups:
         if group.route_id is None:
             continue
@@ -345,6 +413,19 @@ def recluster_routes(cache, cfg: RouteConfig | None = None) -> ClusterStats:
             end_place=assignment.end_place,
             reason=assignment.reason,
         )
+    live_ids = {group.route_id for group in groups if group.route_id is not None}
+    for route_id, old in stored_routes.items():
+        if route_id in live_ids or old.pair_route_id is None:
+            continue
+        cache.save_route_def(
+            route_id,
+            start_place=old.start_place,
+            end_place=old.end_place,
+            representative=old.representative,
+            typical_miles=old.typical_miles,
+            first_start_ms=old.first_start_ms,
+            pair_route_id=None,
+        )
     cache.set_routes_clustered()
     cache.commit()
     stats = _stats(assigned)
@@ -359,13 +440,25 @@ def recluster_routes(cache, cfg: RouteConfig | None = None) -> ClusterStats:
     return stats
 
 
-def assign_new_drives(cache, cfg: RouteConfig | None = None) -> ClusterStats:
+def assign_new_drives(
+    cache,
+    cfg: RouteConfig | None = None,
+    places: Places | None = None,
+) -> ClusterStats:
     """Attach drives that have no route row yet.
 
     Does nothing until ``recluster-routes`` has run. Does not move a
     representative. Does not change route numbers. A second match turns
-    a one-off into the next route number.
+    a one-off into the next route number. ``places`` applies the commute
+    zone when a new endpoint is joined to a stored place.
     """
+    started = time.perf_counter()
+    stats = _assign_new_drives(cache, cfg, places)
+    log.info("assign-routes runtime_s=%.3f", time.perf_counter() - started)
+    return stats
+
+
+def _assign_new_drives(cache, cfg: RouteConfig | None, places: Places | None) -> ClusterStats:
     settings = cfg or RouteConfig()
     if not cache.routes_clustered():
         log.info("assign-routes skipped; run recluster-routes first")
@@ -379,11 +472,11 @@ def assign_new_drives(cache, cfg: RouteConfig | None = None) -> ClusterStats:
         engagements=cache.engagement_map(),
     )
     pending: list[DriveRow] = []
-    places = {
+    place_rows = {
         place_id: [row.latitude, row.longitude, row.point_count]
         for place_id, row in cache.place_map().items()
     }
-    place_counts = {place_id: row[2] for place_id, row in places.items()}
+    place_counts = {place_id: row[2] for place_id, row in place_rows.items()}
     targets = _targets_from_store(cache.route_def_map(), existing)
     assigned = dict(existing)
     for drive in drives:
@@ -406,7 +499,13 @@ def assign_new_drives(cache, cfg: RouteConfig | None = None) -> ClusterStats:
         if reason:
             assigned[drive.route_name] = Assignment(drive.route_name, "excluded", None, None, None, reason)
             continue
-        start_place, end_place = _attach_ends(drive.route_name, world, places, settings.place_radius_m)
+        start_place, end_place = _attach_ends(
+            drive.route_name,
+            world,
+            place_rows,
+            settings.place_radius_m,
+            places,
+        )
         trace = world.traces.get(drive.route_name)
         both = (
             start_place is not None
@@ -422,11 +521,15 @@ def assign_new_drives(cache, cfg: RouteConfig | None = None) -> ClusterStats:
         assigned[drive.route_name] = Assignment(
             drive.route_name, status, route_id, start_place, end_place, why
         )
-    for place_id, (lat, lon, count) in places.items():
+    for place_id, (lat, lon, count) in place_rows.items():
         if place_counts.get(place_id) == count:
             continue
         cache.save_place(place_id, latitude=lat, longitude=lon, point_count=count)
-    pairs = _link_target_pairs(world, [target for target in targets if target.route_id is not None])
+    pairs = _link_target_pairs(
+        world,
+        [target for target in targets if target.route_id is not None],
+        _member_counts(assigned),
+    )
     for target in targets:
         if target.route_id is None:
             continue
@@ -486,17 +589,25 @@ def _drive_order(drive: DriveRow) -> tuple[int, str]:
     return (drive.start_time_utc_ms, drive.route_name)
 
 
-def _end_points(drives: list[DriveRow], world: _World) -> list[tuple[float, float, str]]:
+def _end_points(
+    drives: list[DriveRow],
+    world: _World,
+    configured: Places | None = None,
+) -> list[tuple[float, float, str]]:
+    """End fixes for clustering. Zone hits use the configured place first."""
     points: list[tuple[float, float, str]] = []
+    zone = world.cfg.commute_zone_m
     for drive in drives:
         trace = world.traces.get(drive.route_name)
         if trace is None or not trace.points:
             continue
         start = trace.points[0]
-        points.append((start[0], start[1], f"{drive.route_name}:start"))
+        lat, lon, _role = snap_endpoint(start[0], start[1], configured, zone)
+        points.append((lat, lon, f"{drive.route_name}:start"))
         if len(trace.points) >= 2:
             end = trace.points[-1]
-            points.append((end[0], end[1], f"{drive.route_name}:end"))
+            lat, lon, _role = snap_endpoint(end[0], end[1], configured, zone)
+            points.append((lat, lon, f"{drive.route_name}:end"))
     return points
 
 
@@ -550,6 +661,122 @@ def _place_ids(
     return mapping
 
 
+def _clearly_closer(best_m: float, other_m: float, cfg: RouteConfig) -> bool:
+    """True when ``best_m`` is far enough below ``other_m`` to pick it."""
+    if other_m - best_m >= cfg.dev_margin_m - 1.0e-6:
+        return True
+    if other_m > 0 and best_m <= other_m * (1.0 - cfg.dev_margin_frac) + 1.0e-9:
+        return True
+    return False
+
+
+def _select_candidate(world: _World, drive: DriveRow, options):
+    """Pick one path match, or say the drive is a tie or a miss.
+
+    ``options`` is ``(item, representative name, typical miles)``.
+    A length pass beats a length miss. If several remain, the lowest
+    mean deviation wins when it is clearly lower. A real tie returns
+    ``(None, "ambiguous")``. No path match returns ``(None, "none")``.
+    Every path match failing the length check also returns ``"none"``,
+    so a different length can still form its own group. A later merge
+    folds that group back when the medoids match.
+    """
+    found = []
+    for item, rep, typical in options:
+        match = _cached_match(world, drive.route_name, rep)
+        if match is None or not _geom_ok(match, world.cfg):
+            continue
+        length = miles_within_typical(drive, typical, world.cfg)
+        found.append((item, match, length))
+    if not found:
+        return None, "none"
+    passing = [item for item in found if item[2] is True]
+    if passing:
+        pool = passing
+    elif any(item[2] is None for item in found):
+        pool = [item for item in found if item[2] is not False]
+    else:
+        return None, "none"
+    pool.sort(key=lambda item: (item[1].mean_dev_m, _option_order(item[0])))
+    if len(pool) == 1:
+        reason = "length" if len(found) > 1 and len(passing) == 1 else "trace"
+        return pool[0][0], reason
+    if _clearly_closer(pool[0][1].mean_dev_m, pool[1][1].mean_dev_m, world.cfg):
+        return pool[0][0], "tiebreak"
+    return None, "ambiguous"
+
+
+def _option_order(item) -> tuple:
+    start = getattr(item, "first_start_ms", 0) or 0
+    rep = getattr(item, "rep", "") or ""
+    return (start, rep)
+
+
+def _join_group(world: _World, group: _Group, drive: DriveRow, assigned: dict, reason: str) -> None:
+    group.core.append(drive.route_name)
+    group.typical = _median_miles(group.core, world)
+    if _shapes(world, drive.route_name) or not _shapes(world, group.rep):
+        group.rep = _medoid(world, group.core)
+    prev = assigned.get(drive.route_name)
+    start = group.start_place if prev is None else prev.start_place
+    end = group.end_place if prev is None else prev.end_place
+    assigned[drive.route_name] = Assignment(drive.route_name, "pending", None, start, end, reason)
+
+
+def _merge_duplicate_variants(world: _World, groups: list[_Group], assigned: dict) -> None:
+    """Fold a same-place route into an earlier one when the medoids match.
+
+    A one-off stays a one-off. Two numbered paths that are the same road
+    become one route. The earlier drive keeps the group.
+    """
+    changed = True
+    while changed:
+        changed = False
+        ordered = sorted(groups, key=lambda group: (group.first_start_ms, group.core[0] if group.core else ""))
+        for index, keeper in enumerate(ordered):
+            if len(keeper.core) < 2:
+                continue
+            for other in ordered[index + 1 :]:
+                if len(other.core) < 2:
+                    continue
+                if other.start_place != keeper.start_place or other.end_place != keeper.end_place:
+                    continue
+                match = _cached_match(world, other.rep, keeper.rep)
+                if match is None or not _geom_ok(match, world.cfg):
+                    continue
+                keeper.core.extend(other.core)
+                keeper.first_start_ms = min(keeper.first_start_ms, other.first_start_ms)
+                keeper.rep = _medoid(world, keeper.core)
+                keeper.typical = _median_miles(keeper.core, world)
+                for name in other.core:
+                    prev = assigned[name]
+                    assigned[name] = Assignment(
+                        name, "pending", None, prev.start_place, prev.end_place, prev.reason
+                    )
+                groups.remove(other)
+                changed = True
+                break
+            if changed:
+                break
+
+
+def _retry_ambiguous(world: _World, drives: list[DriveRow], groups: list[_Group], assigned: dict) -> None:
+    """Try again after duplicate routes were merged."""
+    for drive in drives:
+        row = assigned.get(drive.route_name)
+        if row is None or row.status != "fallback" or row.reason != "ambiguous":
+            continue
+        options = [
+            (group, group.rep, group.typical)
+            for group in groups
+            if group.start_place == row.start_place and group.end_place == row.end_place
+        ]
+        picked, why = _select_candidate(world, drive, options)
+        if picked is None:
+            continue
+        _join_group(world, picked, drive, assigned, why)
+
+
 def _replay(
     world: _World,
     drives: list[DriveRow],
@@ -574,27 +801,19 @@ def _replay(
         )
         if not both:
             continue
-        hits = [
-            group
+        options = [
+            (group, group.rep, group.typical)
             for group in groups
-            if group.start_place == start_place
-            and group.end_place == end_place
-            and _accept(world, drive, group.rep, group.typical)
+            if group.start_place == start_place and group.end_place == end_place
         ]
-        if len(hits) >= 2:
+        picked, why = _select_candidate(world, drive, options)
+        if why == "ambiguous":
             assigned[drive.route_name] = Assignment(
                 drive.route_name, "fallback", None, start_place, end_place, "ambiguous"
             )
             continue
-        if len(hits) == 1:
-            group = hits[0]
-            group.core.append(drive.route_name)
-            group.typical = _median_miles(group.core, world)
-            if _shapes(world, drive.route_name) or not _shapes(world, group.rep):
-                group.rep = _medoid(world, group.core)
-            assigned[drive.route_name] = Assignment(
-                drive.route_name, "pending", None, start_place, end_place, "trace"
-            )
+        if picked is not None:
+            _join_group(world, picked, drive, assigned, why)
             continue
         groups.append(
             _Group(
@@ -716,14 +935,6 @@ def _fallback_choice(world: _World, drive: DriveRow, numbered, start_place, end_
     return "unknown", None, "unclear"
 
 
-def _accept(world: _World, drive: DriveRow, rep: str, typical: float | None) -> bool:
-    match = _cached_match(world, drive.route_name, rep)
-    if match is None or not _geom_ok(match, world.cfg):
-        return False
-    band = miles_within_typical(drive, typical, world.cfg)
-    return band is not False
-
-
 def _geom_ok(match: TraceMatch, cfg: RouteConfig) -> bool:
     return match.max_dev_m <= cfg.match_m + _DEV_SLOP_M and match.overlap + 1.0e-9 >= cfg.overlap
 
@@ -812,49 +1023,66 @@ def _profile_score(world: _World, drive_name: str, rep_name: str) -> tuple[float
     return sum(diffs) / len(diffs), len(diffs) / drive_bins
 
 
-def _link_pairs(world: _World, groups: list[_Group]) -> dict[int, int | None]:
-    linked: dict[int, int | None] = {}
-    for group in groups:
-        if group.route_id is None:
+def _member_counts(assigned: dict[str, Assignment]) -> dict[int, int]:
+    counts: dict[int, int] = {}
+    for item in assigned.values():
+        if item.status == "member" and item.route_id is not None:
+            counts[item.route_id] = counts.get(item.route_id, 0) + 1
+    return counts
+
+
+def _link_pairs(
+    world: _World,
+    groups: list[_Group],
+    drive_counts: dict[int, int] | None = None,
+) -> dict[int, int | None]:
+    """Pair A→B with one B→A. The link is mutual.
+
+    A path match beats a place-only match. More drives beat fewer drives.
+    A tie uses the lower route number. Each route is used once.
+    """
+    numbered = [group for group in groups if group.route_id is not None]
+    counts = drive_counts or {}
+
+    def drives_of(group: _Group) -> int:
+        if group.route_id in counts:
+            return counts[group.route_id]
+        return len(group.core)
+
+    edges: list[tuple[int, int, int, int, int, int]] = []
+    for index, left in enumerate(numbered):
+        for right in numbered[index + 1 :]:
+            if left.route_id == right.route_id:
+                continue
+            if not _opposite_places(left, right):
+                continue
+            geom = _reverse_geom(world, left, right)
+            if left.start_place == left.end_place and not geom:
+                continue
+            total = drives_of(left) + drives_of(right)
+            lo = min(left.route_id or 0, right.route_id or 0)
+            hi = max(left.route_id or 0, right.route_id or 0)
+            edges.append((0 if geom else 1, -total, lo, hi, left.route_id or 0, right.route_id or 0))
+    edges.sort()
+    linked: dict[int, int | None] = {group.route_id: None for group in numbered if group.route_id is not None}
+    used: set[int] = set()
+    for _geom, _total, _lo, _hi, left_id, right_id in edges:
+        if left_id in used or right_id in used:
             continue
-        linked[group.route_id] = _best_reverse(world, group, groups)
+        linked[left_id] = right_id
+        linked[right_id] = left_id
+        used.add(left_id)
+        used.add(right_id)
     return linked
 
 
-def _best_reverse(world: _World, group: _Group, groups: list[_Group]) -> int | None:
-    others = [
-        other
-        for other in groups
-        if other.route_id is not None
-        and other.route_id != group.route_id
-        and other.start_place == group.end_place
-        and other.end_place == group.start_place
-    ]
-    if group.start_place == group.end_place:
-        others = [other for other in others if other.route_id != group.route_id]
-    if not others:
-        return None
-    loop = group.start_place == group.end_place
-    scored: list[tuple[int, float, int]] = []
-    for other in others:
-        match = _reverse_match(world, group.rep, other.rep)
-        ok = match is not None and _geom_ok(match, world.cfg)
-        mean = _FAR if match is None else match.mean_dev_m
-        scored.append((0 if ok else 1, mean, other.route_id or 0))
-    scored.sort()
-    if scored[0][0] == 0:
-        return scored[0][2]
-    if loop:
-        return None
-    if len(others) == 1:
-        return others[0].route_id
+def _opposite_places(left: _Group, right: _Group) -> bool:
+    return left.start_place == right.end_place and left.end_place == right.start_place
 
-    def _gap(other: _Group) -> tuple[float, int]:
-        left = group.typical or 0.0
-        right = other.typical or 0.0
-        return (abs(left - right), other.route_id or 0)
 
-    return min(others, key=_gap).route_id
+def _reverse_geom(world: _World, left: _Group, right: _Group) -> bool:
+    match = _reverse_match(world, left.rep, right.rep)
+    return match is not None and _geom_ok(match, world.cfg)
 
 
 def _reverse_match(world: _World, rep_name: str, other_name: str) -> TraceMatch | None:
@@ -930,16 +1158,50 @@ def _targets_from_store(routes: dict[int, RouteDef], assignments: dict[str, Assi
     return targets
 
 
-def _attach_ends(route_name: str, world: _World, places: dict, radius_m: float):
+def _attach_ends(
+    route_name: str,
+    world: _World,
+    place_rows: dict,
+    radius_m: float,
+    configured: Places | None,
+):
+    """Join both ends. A commute-zone hit uses the configured place."""
     trace = world.traces.get(route_name)
     if trace is None or not trace.points:
         return None, None
+    zone = world.cfg.commute_zone_m
     start = trace.points[0]
-    start_place = _join_place(start[0], start[1], places, radius_m)
+    start_lat, start_lon, start_role = snap_endpoint(start[0], start[1], configured, zone)
+    if start_role is not None and configured is not None:
+        start_place = _place_for_role(start_role, place_rows, configured, radius_m)
+    else:
+        start_place = _join_place(start_lat, start_lon, place_rows, radius_m)
     if len(trace.points) < 2:
         return start_place, None
     end = trace.points[-1]
-    return start_place, _join_place(end[0], end[1], places, radius_m)
+    end_lat, end_lon, end_role = snap_endpoint(end[0], end[1], configured, zone)
+    if end_role is not None and configured is not None:
+        end_place = _place_for_role(end_role, place_rows, configured, radius_m)
+    else:
+        end_place = _join_place(end_lat, end_lon, place_rows, radius_m)
+    return start_place, end_place
+
+
+def _place_for_role(role: str, place_rows: dict, configured: Places, radius_m: float) -> int:
+    """Stored place for home or work. Creates one at the configured point if needed."""
+    target = configured.home if role == "home" else configured.work
+    limit = target.radius_m + radius_m
+    best: int | None = None
+    best_d: float | None = None
+    for place_id, row in place_rows.items():
+        dist = distance_m(row[0], row[1], target.latitude, target.longitude)
+        if dist <= limit + 1.0e-4 and (best_d is None or dist < best_d):
+            best = place_id
+            best_d = dist
+    if best is not None:
+        place_rows[best][2] += 1
+        return best
+    return _join_place(target.latitude, target.longitude, place_rows, radius_m)
 
 
 def _join_place(lat: float, lon: float, places: dict, radius_m: float) -> int:
@@ -959,25 +1221,24 @@ def _join_place(lat: float, lon: float, places: dict, radius_m: float) -> int:
 
 
 def _attach_both(world, drive, targets, assigned, start_place, end_place) -> None:
-    hits = [
-        target
+    options = [
+        (target, target.rep, _target_typical(world, target))
         for target in targets
-        if target.start_place == start_place
-        and target.end_place == end_place
-        and _accept(world, drive, target.rep, _target_typical(world, target))
+        if target.start_place == start_place and target.end_place == end_place
     ]
-    if len(hits) >= 2:
+    picked, why = _select_candidate(world, drive, options)
+    if why == "ambiguous":
         assigned[drive.route_name] = Assignment(
             drive.route_name, "fallback", None, start_place, end_place, "ambiguous"
         )
         return
-    if len(hits) == 1 and hits[0].kind == "route":
+    if picked is not None and picked.kind == "route":
         assigned[drive.route_name] = Assignment(
-            drive.route_name, "member", hits[0].route_id, start_place, end_place, "trace"
+            drive.route_name, "member", picked.route_id, start_place, end_place, why
         )
         return
-    if len(hits) == 1 and hits[0].kind == "one_off":
-        _promote(world, drive, hits[0], targets, assigned, start_place, end_place)
+    if picked is not None and picked.kind == "one_off":
+        _promote(world, drive, picked, targets, assigned, start_place, end_place)
         return
     target = _Target(
         kind="one_off",
@@ -1020,6 +1281,17 @@ def _promote(world, drive, one_off: _Target, targets, assigned, start_place, end
     if seed is not None:
         first = min(first, seed.start_time_utc_ms) if first else seed.start_time_utc_ms
     targets.remove(one_off)
+    for existing in targets:
+        if existing.kind != "route":
+            continue
+        if existing.start_place != start_place or existing.end_place != end_place:
+            continue
+        match = _cached_match(world, rep, existing.rep)
+        if match is None or not _geom_ok(match, world.cfg):
+            continue
+        for name in names:
+            assigned[name] = Assignment(name, "member", existing.route_id, start_place, end_place, "trace")
+        return
     targets.append(
         _Target(
             kind="route",
@@ -1043,7 +1315,11 @@ def _start_of(world: _World, route_name: str) -> int:
     return drive.start_time_utc_ms
 
 
-def _link_target_pairs(world: _World, targets: list[_Target]) -> dict[int, int | None]:
+def _link_target_pairs(
+    world: _World,
+    targets: list[_Target],
+    drive_counts: dict[int, int] | None = None,
+) -> dict[int, int | None]:
     groups = [
         _Group(
             core=list(target.names) or [target.rep],
@@ -1056,7 +1332,7 @@ def _link_target_pairs(world: _World, targets: list[_Target]) -> dict[int, int |
         )
         for target in targets
     ]
-    return _link_pairs(world, groups)
+    return _link_pairs(world, groups, drive_counts)
 
 
 def _stats(assigned: dict[str, Assignment]) -> ClusterStats:

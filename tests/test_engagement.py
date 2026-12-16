@@ -29,6 +29,7 @@ from op_usage.engagement import (
     N_BINS,
     PROFILE_VERSION,
     build_branch_chart,
+    chart_bin_counts,
     fill_engagement_profiles,
     profile_from_streams,
 )
@@ -141,15 +142,16 @@ def _chart(drives, ends, profiles, hints=None, tz=LA):
     )
 
 
-def test_bins_are_200_m_and_the_last_bin_holds_the_rest() -> None:
+def test_bins_cover_the_whole_drive() -> None:
     # 200 m/s, one sample per second. Sample i is at i * 200 m.
     motion = [_motion(i, 200.0) for i in range(60)]
     profile = profile_from_streams([], motion)
+    assert len(profile.sample_counts) > N_BINS
     assert profile.sample_counts[0] == 1
-    assert profile.sample_counts[1] == 1
-    assert profile.sample_counts[48] == 1
-    assert profile.sample_counts[49] == 11
+    assert profile.sample_counts[49] == 1
+    assert profile.sample_counts[59] == 1
     assert sum(profile.sample_counts) == 60
+    assert max(profile.sample_counts) == 1
     assert N_BINS == 50
     assert BIN_M == 200
 
@@ -159,6 +161,53 @@ def test_bins_are_200_m_and_the_last_bin_holds_the_rest() -> None:
     binned = profile_from_streams([], steady)
     assert sum(binned.sample_counts) == 11
     assert binned.sample_counts[0] == 11
+
+
+def test_legacy_lump_is_rebuilt_and_not_mixed_into_a_long_line(tmp_path: Path) -> None:
+    legacy = EngagementRow(
+        route_name="dongle|old",
+        profile_version=1,
+        bin_m=200,
+        sample_counts=(1,) * 49 + (20,),
+        engaged_counts=(1,) * N_BINS,
+        disengage_m=(),
+    )
+    current = EngagementRow(
+        route_name="dongle|new",
+        profile_version=PROFILE_VERSION,
+        bin_m=200,
+        sample_counts=(1,) * 70,
+        engaged_counts=(1,) * 70,
+        disengage_m=(),
+    )
+    samples, _engaged = chart_bin_counts([legacy, current])
+    assert len(samples) == 70
+    assert samples[49] == 1
+    assert samples[59] == 1
+    qdir = tmp_path / "qlogs"
+    name = "dongle|old"
+    seed_local_qlogs(qdir, name, speed_qlog(2.0, 30), maxqlog=0, dongle_id="dongle")
+    with Cache(tmp_path / "c.sqlite") as cache:
+        cache.upsert_route_meta(drive_row(route_name=name, dongle_id="dongle", maxqlog=0, qlog_parsed=False, engaged_time_s=None))
+        cache.save_engaged(name, 12.0, SELFDRIVE_SOURCE, 20.0, parser_version=4, qlog_miles=1.5)
+        cache.save_engagement(
+            name,
+            profile_version=1,
+            bin_m=200,
+            sample_counts=(1,) * N_BINS,
+            engaged_counts=(1,) * N_BINS,
+            disengage_m=(),
+        )
+        cache.commit()
+        stats = fill_engagement_profiles(cache, qdir, jobs=1)
+        assert stats.updated == 1
+        assert stats.skipped_current == 0
+        stored = cache.get_engagement(name)
+        assert stored is not None
+        assert stored.profile_version == PROFILE_VERSION
+        skipped = fill_engagement_profiles(cache, qdir, jobs=1, only_missing=True)
+        assert skipped.updated == 0
+        assert skipped.skipped_current == 1
 
 
 def test_parked_prefix_and_large_gap_do_not_add_distance() -> None:
@@ -461,7 +510,7 @@ def test_chart_is_inside_the_collapsed_commute_row() -> None:
     assert 'content="width=device-width, initial-scale=1"' in page
     assert ".route-chart svg" in page and "width: 100%" in page
     assert f"Version {SITE_VERSION}" in page
-    assert SITE_VERSION == "1.5.1"
+    assert SITE_VERSION == "1.6.1"
     script = alpha_slot[alpha_slot.index("route-chart-data") : alpha_slot.index("</script>", alpha_slot.index("route-chart-data"))]
     assert "dongle|" not in script
     assert "0.2" in script
@@ -522,7 +571,8 @@ def test_backfill_is_resumable_and_does_not_delete(tmp_path: Path) -> None:
         assert filled is not None
         assert filled.profile_version == PROFILE_VERSION
         assert filled.bin_m == 200
-        assert len(filled.sample_counts) == N_BINS
+        assert len(filled.sample_counts) == len(filled.engaged_counts)
+        assert sum(filled.sample_counts) > 0
         assert sum(filled.sample_counts) > 0
         assert sum(filled.engaged_counts) > 0
         assert cache.get_engagement(missing) is None
