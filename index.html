@@ -256,7 +256,7 @@
   <main>
     <div class="columns">
       <p class="section commute">Commute · 797 drives · 4,965.5 mi · 114h 56m engaged · 2h 00m override · 68.6%</p>
-      <p class="section other">Non-commute · 571 drives · 13,978.6 mi · 256h 36m engaged · 2h 09m override · 83.2%</p>
+      <p class="section other">Non-commute · 574 drives · 14,090.8 mi · 258h 38m engaged · 2h 10m override · 83.2%</p>
       <div class="colhead commute">
         <table class="main">
           <colgroup>
@@ -307,6 +307,55 @@
           <th scope="col" title="engaged time / time not in Park, summed for the group. The line under the row is the time-weighted average and a 95% confidence range">Engage %</th>
         </tr>
       </thead>
+        </table>
+      </div>
+      <div class="slot commute empty"></div>
+      <div class="slot other">
+        <table class="main">
+          <colgroup>
+            <col style="width:20%">
+            <col style="width:13%">
+            <col style="width:17%">
+            <col style="width:8%">
+            <col style="width:9%">
+            <col style="width:12%">
+            <col style="width:11%">
+            <col style="width:10%">
+          </colgroup>
+          
+    <tbody class="commit" data-commit="8acf04083f23506c550aec6d19a8725c7c90a737">
+      <tr>
+        <td class="branch">master</td>
+        <td class="mono"><a class="hash" href="https://github.com/commaai/openpilot/commit/8acf04083f23506c550aec6d19a8725c7c90a737" title="be1122d0cb537f0831b505df0b3ed4931d1f3dc6 … 8acf04083f23506c550aec6d19a8725c7c90a737" target="_blank" rel="noopener noreferrer">be1122d…8acf040</a></td>
+        <td>Dec 24 → Dec 25, 2026</td>
+        <td>
+          <button type="button" class="expand" aria-expanded="false" aria-controls="drives-other-8acf04083f23506c550aec6d19a8725c7c90a737-1798160960000" aria-label="3 Non-commute master be1122d…8acf040 drives" data-target="8acf04083f23506c550aec6d19a8725c7c90a737">
+            3
+          </button>
+        </td>
+        <td class="num">112.1</td>
+        <td class="num">2h 02m</td>
+        <td class="num">17s</td>
+        <td class="num pct">90.1%</td>
+      </tr>
+      <tr class="reliability-row"><td colspan="8"><span class="reliability">avg per drive 90.1% (range 83.3%-94.5%)</span></td></tr>
+      <tr class="detail" id="drives-other-8acf04083f23506c550aec6d19a8725c7c90a737-1798160960000" hidden>
+        <td colspan="8">
+          <table class="nested">
+            <thead>
+              <tr><th scope="col">Drive</th><th scope="col">Miles</th><th scope="col" title="engaged time / time not in Park">Engage %</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>2026-12-25 03:05</td><td class='num'>48.0</td><td class='num'>92.2%</td></tr>
+<tr><td>2026-12-24 17:53</td><td class='num'>32.1</td><td class='num'>88.7%</td></tr>
+<tr><td>2026-12-24 17:09</td><td class='num'>32.1</td><td class='num'>88.7%</td></tr>
+            </tbody>
+          </table>
+          
+        </td>
+      </tr>
+    </tbody>
+    
         </table>
       </div>
       <div class="slot commute">
@@ -10964,8 +11013,8 @@
         </table>
       </div>
     </div>
-    <p class="totals">Combined · 1368 drives · 18,944.1 mi · 371h 32m engaged · 4h 10m override · 78.1%</p>
-    <p class="updated">Updated 2026-12-24 04:15 PST</p>
+    <p class="totals">Combined · 1371 drives · 19,056.2 mi · 373h 34m engaged · 4h 11m override · 78.1%</p>
+    <p class="updated">Updated 2026-12-25 04:16 PST</p>
     <p class="updated">Override is Connect gray (selfdriveState.overriding) while engaged, in seconds.</p>
     <p class="updated">When a group has two or more drives, the line under the row is a 95% confidence range around the time-weighted average engage percentage, the same ratio as the Engage % column. One drive has no range. Drives on the same route are correlated, so the real uncertainty is larger than this range.</p>
     <p class="updated">Version 1.5.1</p>
