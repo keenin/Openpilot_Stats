@@ -202,10 +202,11 @@ def test_commute_file_splits_and_combined_equals_full_set(tmp_path: Path) -> Non
     assert html.index('<p class="section commute">') < html.index('<p class="section other">')
     assert html.index('<p class="totals">Combined') < html.index("Updated ")
     wide = "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)"
-    media = html.split("@media (max-width: 72em)", 1)[1]
-    assert html.index(wide) < html.index("@media (max-width: 72em)")
-    assert "flex-direction: column" in media
-    assert ".slot.empty { display: none; }" in media
+    assert wide in html
+    assert "@media (max-width:" not in html
+    assert "flex-direction: column" not in html
+    assert ".slot.empty { display: none; }" not in html
+    assert 'content="width=1280"' in html
     assert html.index("Combined ·") < html.index("Updated ")
     commute_slots = _slot_text(html, "commute")
     other_slots = _slot_text(html, "other")

@@ -39,14 +39,18 @@ def test_demo_html_lists_qualified_commits_newest_first() -> None:
     assert "Engage %" in html
     assert "Weighted engaged" not in html
     assert "Updated 2026-09-11 03:00 PDT" in html
-    assert 'content="width=device-width, initial-scale=1"' in html
+    assert 'content="width=1280"' in html
+    assert "width=device-width" not in html
     assert "user-scalable" not in html
     assert "maximum-scale" not in html
+    assert "minimum-scale" not in html
+    assert "touch-action" not in html
     assert 'name="color-scheme" content="dark"' in html
     assert "color-scheme: dark" in html
     assert 'name="text-scale" content="scale"' in html
     assert 'scope="col">Branch' in html
-    assert "@media (max-width: 72em)" in html
+    assert "@media (max-width:" not in html
+    assert "flex-direction: column" not in html
     assert 'aria-label="5 nightly-togo 7c3a91b drives"' in html
     assert "<h1" not in html
 
@@ -65,6 +69,41 @@ def test_generated_html_shows_version() -> None:
     assert marker in html
     assert html.index("Updated 2026-09-11 03:00 PDT") < html.index(marker)
     assert html.index(marker) < html.index("<script>")
+
+
+def test_generated_html_uses_desktop_viewport_and_allows_zoom() -> None:
+    html = render_site(
+        [],
+        generated_at=datetime(2026, 9, 11, 10, 0, tzinfo=timezone.utc),
+        display_tz="America/Los_Angeles",
+    )
+    assert '<meta name="viewport" content="width=1280">' in html
+    assert "maximum-scale" not in html
+    assert "user-scalable" not in html
+    assert "touch-action" not in html
+    assert "gesturestart" not in html
+    assert "@media (max-width:" not in html
+    split = render_drives(
+        [
+            drive_row(route_name="dongle|split-a", git_branch="split-a"),
+            drive_row(
+                route_name="dongle|split-b",
+                git_commit="b" * 40,
+                git_branch="split-b",
+                start_time_utc_ms=2_000,
+            ),
+        ],
+        generated_at=datetime(2026, 9, 11, 10, 0, tzinfo=timezone.utc),
+        display_tz="UTC",
+        commute_route_ids={"split-a"},
+    )
+    assert '<meta name="viewport" content="width=1280">' in split
+    assert "maximum-scale" not in split
+    assert "user-scalable" not in split
+    assert "touch-action" not in split
+    assert "@media (max-width:" not in split
+    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" in split
+    assert "max-width: 1600px" in split
 
 
 _FORK = "https://github.com/keenin/openpilot.git/"

@@ -554,7 +554,7 @@ _PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=1280">
   <meta name="color-scheme" content="dark">
   <meta name="text-scale" content="scale">
   <title>Openpilot Stats</title>
@@ -712,22 +712,6 @@ _PAGE = """<!DOCTYPE html>
       margin: 1rem 0.15rem 0;
       font-size: 0.95rem;
       font-weight: 650;
-    }}
-    @media (max-width: 72em) {{
-      .columns {{
-        display: flex;
-        flex-direction: column;
-      }}
-      .columns .commute {{ order: 0; }}
-      .columns .other {{ order: 1; }}
-      .slot.empty {{ display: none; }}
-      .colhead {{ display: none; }}
-      p.section.other {{ margin-top: 1.35rem; }}
-      table.main thead {{ display: none; }}
-      table.main, table.main tbody, table.main tr, table.main td {{ display: block; width: 100%; }}
-      table.main tr.detail[hidden] {{ display: none; }}
-      table.main td {{ border-bottom: none; padding: 0.2rem 0.8rem; }}
-      table.main tbody.commit {{ border-bottom: 1px solid var(--line); padding: 0.5rem 0; }}
     }}
     .route-chart {{
       margin-top: 0.85rem;
