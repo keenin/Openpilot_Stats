@@ -481,7 +481,7 @@ def test_generated_page_changes_only_the_version() -> None:
         generated_at=datetime(2026, 9, 11, 10, 0, tzinfo=TZ),
         display_tz="America/Los_Angeles",
     )
-    assert SITE_VERSION == "1.5.1"
+    assert SITE_VERSION == "1.5.2"
     assert page.count(SITE_VERSION) == 1
     assert "drive_traces" not in page
     assert "recluster-routes" not in page
@@ -490,7 +490,7 @@ def test_generated_page_changes_only_the_version() -> None:
     assert "drive_traces" not in source
     assert "route_assignments" not in source
     masked = page.replace(SITE_VERSION, "1.5.0")
-    assert "1.5.1" not in masked
+    assert "1.5.2" not in masked
     assert "Version 1.5.0" in masked
 
 

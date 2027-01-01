@@ -147,7 +147,7 @@ Wide windows put commute on the left and everything else on the right.
 Both columns share one group order.
 The same SHA, or the same master era, shares a row.
 A blank slot holds the place when only one side has that group.
-A narrow window stacks commute on top and drops the blanks.
+The page keeps the two-column desktop layout at every screen size. Phones scale that layout down to fit.
 The line above a table counts the drives that section shows.
 **Combined**, under both tables, is every included drive with no commute split.
 No places file and no route list means one table.
