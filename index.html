@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=1280">
   <meta name="color-scheme" content="dark">
   <meta name="text-scale" content="scale">
   <title>Openpilot Stats</title>
@@ -160,22 +160,6 @@
       margin: 1rem 0.15rem 0;
       font-size: 0.95rem;
       font-weight: 650;
-    }
-    @media (max-width: 72em) {
-      .columns {
-        display: flex;
-        flex-direction: column;
-      }
-      .columns .commute { order: 0; }
-      .columns .other { order: 1; }
-      .slot.empty { display: none; }
-      .colhead { display: none; }
-      p.section.other { margin-top: 1.35rem; }
-      table.main thead { display: none; }
-      table.main, table.main tbody, table.main tr, table.main td { display: block; width: 100%; }
-      table.main tr.detail[hidden] { display: none; }
-      table.main td { border-bottom: none; padding: 0.2rem 0.8rem; }
-      table.main tbody.commit { border-bottom: 1px solid var(--line); padding: 0.5rem 0; }
     }
     .route-chart {
       margin-top: 0.85rem;
@@ -11015,10 +10999,10 @@
       </div>
     </div>
     <p class="totals">Combined · 1372 drives · 19,117.2 mi · 374h 35m engaged · 4h 11m override · 78.1%</p>
-    <p class="updated">Updated 2027-01-02 04:15 PST</p>
+    <p class="updated">Updated 2027-01-02 09:52 PST</p>
     <p class="updated">Override is Connect gray (selfdriveState.overriding) while engaged, in seconds.</p>
     <p class="updated">When a group has two or more drives, the line under the row is a 95% confidence range around the time-weighted average engage percentage, the same ratio as the Engage % column. One drive has no range. Drives on the same route are correlated, so the real uncertainty is larger than this range.</p>
-    <p class="updated">Version 1.5.1</p>
+    <p class="updated">Version 1.5.2</p>
   </main>
   <script>
     var SVGNS = "http://www.w3.org/2000/svg";
